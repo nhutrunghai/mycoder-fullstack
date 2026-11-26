@@ -273,7 +273,7 @@ function JobSourceCard({ source, isFavorite, onToggleFavorite }) {
         <button
           type="button"
           onClick={() => onToggleFavorite(jobId)}
-          className={`${isFavorite ? 'text-red-500' : 'text-slate-300'} transition hover:text-red-500`}
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-red-500 transition hover:bg-rose-50 hover:text-red-600"
           aria-label="Lưu việc"
         >
           <span className="material-symbols-outlined" style={{ fontVariationSettings: isFavorite ? "'FILL' 1" : "'FILL' 0" }}>

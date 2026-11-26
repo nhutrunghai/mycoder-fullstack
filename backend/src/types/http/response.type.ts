@@ -70,6 +70,7 @@ export type PublicJobDetail = {
     website?: string
     address: string
     description?: string
+    verified?: boolean
   }
 }
 export type PublicJobLocals = { publicJob: PublicJobDetail | null }

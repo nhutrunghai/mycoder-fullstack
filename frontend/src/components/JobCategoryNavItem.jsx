@@ -40,7 +40,7 @@ function CategoryTreeLink({ category, depth = 0 }) {
         className="group flex min-w-0 items-start justify-between gap-3 rounded-xl px-3 py-2 text-[13px] font-semibold text-slate-700 transition hover:bg-blue-50 hover:text-blue-700"
       >
         <span className="min-w-0 whitespace-normal break-words leading-5">{category.label}</span>
-        <span className="material-symbols-outlined mt-0.5 shrink-0 text-[16px] text-slate-300 transition group-hover:text-blue-600">arrow_forward</span>
+        <span className="material-symbols-outlined mt-0.5 shrink-0 text-[16px] text-slate-300 transition group-hover:text-blue-600" aria-hidden="true">{children.length ? 'expand_more' : 'arrow_forward'}</span>
       </Link>
 
       {children.length ? (
@@ -60,7 +60,7 @@ function JobCategoryDropdown({ categories, isLoading }) {
   const rootChildren = Array.isArray(activeRoot?.children) ? activeRoot.children : []
 
   return (
-    <div className="invisible absolute left-0 top-full z-50 w-[820px] max-w-[calc(100vw-2rem)] translate-y-2 pt-4 opacity-0 transition-all duration-150 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100">
+    <div className="invisible absolute left-0 top-full z-50 w-[820px] max-w-[calc(100vw-2rem)] translate-y-2 pt-4 opacity-0 transition-all duration-150 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
       <div className="overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-[0_24px_70px_rgba(15,23,42,0.14)] ring-1 ring-slate-950/5">
         <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
           <div>
@@ -98,7 +98,7 @@ function JobCategoryDropdown({ categories, isLoading }) {
                       }`}
                     >
                       <span className="min-w-0 whitespace-normal break-words leading-5">{category.label}</span>
-                      <span className="material-symbols-outlined shrink-0 text-[17px]">chevron_right</span>
+                      {category.children.length > 0 && <span className="material-symbols-outlined shrink-0 text-[17px]" aria-hidden="true">expand_more</span>}
                     </button>
                   )
                 })}
@@ -168,9 +168,9 @@ export default function JobCategoryNavItem({ item, active = false }) {
   return (
     <div className="group relative">
       <Link className={`nav-link-animate flex items-center gap-1.5 ${active ? 'font-semibold text-[#2b59ff]' : ''}`} to={item.path}>
-        <span className="material-symbols-outlined text-[17px]">{item.icon}</span>
+        <span className="material-symbols-outlined text-[17px]" aria-hidden="true">{item.icon}</span>
         {item.label}
-        <span className="material-symbols-outlined text-[16px] text-slate-400 transition group-hover:rotate-180 group-hover:text-blue-600">expand_more</span>
+        <span className="material-symbols-outlined text-[16px] text-slate-400 transition group-hover:rotate-180 group-hover:text-blue-600" aria-hidden="true">expand_more</span>
       </Link>
       <JobCategoryDropdown categories={categoryTree} isLoading={isLoadingCategories} />
     </div>

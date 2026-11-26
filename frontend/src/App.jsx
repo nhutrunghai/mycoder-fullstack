@@ -1,635 +1,438 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import UserAvatar from './components/UserAvatar.jsx'
 import JobHoverPreview from './components/JobHoverPreview.jsx'
 import PublicHeader from './components/layout/PublicHeader.jsx'
+import PublicFooter from './components/layout/PublicFooter.jsx'
+import HomeBanner from './components/home/HomeBanner.jsx'
+import HomeJobTip from './components/home/HomeJobTip.jsx'
+import HomeSearchInput from './components/home/HomeSearchInput.jsx'
+import HomeJobFilters from './components/home/HomeJobFilters.jsx'
+import HomeSponsoredJobs from './components/home/HomeSponsoredJobs.jsx'
+import HomeCategoryShowcase from './components/home/HomeCategoryShowcase.jsx'
+import HomeCompaniesShowcase from './components/home/HomeCompaniesShowcase.jsx'
+import JobPromotionBadge from './components/home/JobPromotionBadge.jsx'
+import useActiveHomePromotions from './components/home/useActiveHomePromotions.js'
+import FloatingQuickActions from './components/home/FloatingQuickActions.jsx'
+import LocationSelect from './components/home/LocationSelect.jsx'
 import useCurrentUser from './hooks/useCurrentUser.js'
 import { useFavoriteStore } from './stores/useFavoriteStore.js'
 import { loadFeaturedJobs, loadHomeMeta, loadLatestJobs } from './data/apiClient.js'
+import './home.css'
 
-const FEATURED_PAGE_LIMIT = 2
-const LATEST_PAGE_LIMIT = 6
-const CATEGORY_TONES = [
-  { icon: 'code_blocks', ring: 'border-blue-100 bg-blue-50 text-blue-700', badge: 'bg-blue-600 text-white' },
-  { icon: 'dns', ring: 'border-emerald-100 bg-emerald-50 text-emerald-700', badge: 'bg-emerald-600 text-white' },
-  { icon: 'hub', ring: 'border-violet-100 bg-violet-50 text-violet-700', badge: 'bg-violet-600 text-white' },
-  { icon: 'smart_toy', ring: 'border-cyan-100 bg-cyan-50 text-cyan-700', badge: 'bg-cyan-600 text-white' },
-  { icon: 'cloud', ring: 'border-amber-100 bg-amber-50 text-amber-700', badge: 'bg-amber-500 text-white' },
-  { icon: 'phone_iphone', ring: 'border-rose-100 bg-rose-50 text-rose-700', badge: 'bg-rose-500 text-white' },
+const PAGE_LIMIT = 9
+const LATEST_BATCH = PAGE_LIMIT * 2
+const JOB_PAGE_INTERVAL_MS = 8000
+const ALLOW_PREVIEW_MOTION = import.meta.env.DEV && import.meta.env.VITE_HOME_PREVIEW_MOTION === 'true'
+const LOCATIONS = [
+  { label: 'Tất cả địa điểm', value: '' },
+  { label: 'Hà Nội', value: 'Ha Noi' },
+  { label: 'Hồ Chí Minh', value: 'Ho Chi Minh' },
+  { label: 'Đà Nẵng', value: 'Da Nang' },
+  { label: 'Hải Phòng', value: 'Hai Phong' },
+  { label: 'Cần Thơ', value: 'Can Tho' },
+  { label: 'Remote', value: 'Remote' },
 ]
-const DEFAULT_FOOTER_COLUMNS = [
-  {
-    title: 'Việc làm',
-    links: [
-      { label: 'Tìm việc', to: '/search-jobs' },
-      { label: 'Việc làm mới nhất', to: '/search-jobs' },
-      { label: 'Việc làm nổi bật', to: '/search-jobs' },
-      { label: 'AI Agent', to: '/ai-agent' },
-    ],
-  },
-  {
-    title: 'Ứng viên',
-    links: [
-      { label: 'Hồ sơ cá nhân', to: '/user/profile' },
-      { label: 'Việc đã ứng tuyển', to: '/jobs' },
-      { label: 'Việc yêu thích', to: '/favorites' },
-      { label: 'Quản lý CV', to: '/uploaded-cvs' },
-    ],
-  },
-  {
-    title: 'Nhà tuyển dụng',
-    links: [
-      { label: 'Đăng tin tuyển dụng', to: '/employer-post-job' },
-      { label: 'Quản lý tin tuyển dụng', to: '/employer-job-list' },
-      { label: 'Tìm hồ sơ ứng viên', to: '/employer-received-cv' },
-      { label: 'Gói quảng bá', to: '/employer-job-promotions' },
-    ],
-  },
-  {
-    title: 'Hỗ trợ',
-    links: [
-      { label: 'Trung tâm hỗ trợ', to: '#' },
-      { label: 'Góp ý cho MYCODER', to: '#' },
-      { label: 'Điều khoản sử dụng', to: '#' },
-      { label: 'Chính sách bảo mật', to: '#' },
-    ],
-  },
+const HOME_CATEGORIES = [
+  ['backend-development', 'Backend'],
+  ['frontend-development', 'Frontend'],
+  ['fullstack-development', 'Fullstack'],
+  ['mobile-development', 'Mobile'],
+  ['devops-cloud', 'DevOps / Cloud'],
+  ['data-ai-machine-learning', 'Data / AI'],
 ]
 
-function JobCard({ job, favoriteSet, onToggleFavorite, animationDelay = '0ms' }) {
-  const fav = favoriteSet.has(job.id)
+function Icon({ children }) {
+  return <span className="material-symbols-outlined" aria-hidden="true">{children}</span>
+}
+
+function searchUrl(filters = {}) {
+  const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value))
+  return `/search-jobs${params.size ? `?${params}` : ''}`
+}
+
+function getHomeJobParams(dimension, value) {
+  if (!value) return {}
+  if (dimension === 'location') return value === 'Remote' ? { job_type: 'remote' } : { location: value }
+  if (dimension === 'salary') return { salary_band: value }
+  if (dimension === 'experience') return { level: value }
+  return { category_id: value }
+}
+
+function HomeCategories({ categories }) {
+  if (!categories.length) return null
 
   return (
-    <article className="soft-radius group card-enter border border-slate-100 bg-white p-5 shadow-sm" style={{ animationDelay }}>
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div className="min-w-0 flex items-center gap-3">
-          <UserAvatar src={job.avatar} name={job.company} className="h-10 w-10 border border-slate-50" textClassName="text-xs" />
-          <div className="min-w-0">
-            <h4 className="truncate text-[15px] font-bold text-slate-800">{job.company}</h4>
-            <p className="text-[11px] text-slate-400">{job.postedAt} • <span className="material-symbols-outlined !text-[11px]">location_on</span> {job.location}</p>
-          </div>
+    <nav className="home-categories" aria-labelledby="home-category-title">
+      <h2 id="home-category-title">Lĩnh vực tuyển dụng</h2>
+      <ul>
+        {categories.map(({ id, name, label, children }) => (
+          <li key={id}>
+            {children.length ? (
+              <details>
+                <summary>{label} <Icon>expand_more</Icon></summary>
+                <Link to={searchUrl({ category_id: id, category_name: name })}>Tất cả {label}</Link>
+                {children.map((child) => <Link key={child.id} to={searchUrl({ category_id: child.id, category_name: child.name })}>{child.name}</Link>)}
+              </details>
+            ) : (
+              <Link to={searchUrl({ category_id: id, category_name: name })}>
+                <span>{label}</span>
+                <Icon>chevron_right</Icon>
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
+function JobCard({ job, isSaved, onSave, isPromoted }) {
+  const location = LOCATIONS.find((item) => item.value === job.location)?.label || job.location
+  const skills = [...new Set(job.skills)].filter(Boolean).slice(0, 3)
+
+  return (
+    <article className={`home-job${isPromoted ? ' is-promoted' : ''}`}>
+      <JobPromotionBadge isPromoted={isPromoted} />
+      <div className="home-job-company">
+        <UserAvatar src={job.avatar} name={job.company} className="home-company-logo" textClassName="text-sm" />
+        <div className="home-job-company-copy">
+          <div className="home-job-title" role="heading" aria-level={3}><JobHoverPreview job={job} /></div>
+          <p title={job.company}>{job.company}</p>
         </div>
-        <button className={`${fav ? 'text-red-500' : 'text-slate-300'} transition hover:text-red-500`} onClick={() => onToggleFavorite(job.id)}>
-          <span className="material-symbols-outlined" style={{ fontVariationSettings: fav ? "'FILL' 1" : "'FILL' 0" }}>
-            favorite
-          </span>
+        <button
+          type="button"
+          className="home-save"
+          aria-label={`${isSaved ? 'Bỏ lưu' : 'Lưu'} việc làm ${job.title}`}
+          aria-pressed={isSaved}
+          title={isSaved ? 'Bỏ lưu việc làm' : 'Lưu việc làm'}
+          onClick={() => onSave(job.id)}
+        >
+          <Icon>favorite</Icon>
         </button>
       </div>
-      <JobHoverPreview job={job} className="text-slate-900 [&_a]:text-slate-900 [&_a:hover]:text-primary [&_a:focus]:text-primary" />
-      <div className="mb-2 flex items-center gap-1.5 text-[14px] font-bold text-[#28a745]">
-        <span className="material-symbols-outlined !text-[16px]">payments</span> {job.salary}
+      <div className="home-job-facts">
+        <p className="home-job-salary">{job.salary}</p>
+        <p className="home-job-location" title={location}>{location}</p>
       </div>
-      <p className="mb-3 text-[13px] leading-relaxed text-slate-600">
-        <span className="font-semibold text-slate-700">Yêu cầu:</span> {job.requirements}
-      </p>
-      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-2">
-          {(job.skills || []).map((skill) => (
-            <span key={skill} className="rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-200">
-              {skill}
-            </span>
-          ))}
-        </div>
-        <Link to={`/job-detail/${job.id}`} className="inline-flex justify-center rounded-lg bg-[#007bff] px-3.5 py-2 text-[13px] font-bold text-white transition hover:bg-blue-700">
-          Xem chi tiết
-        </Link>
-      </div>
+      <p className="home-job-meta">{[job.experience, job.workMode].filter(Boolean).join(' · ')}</p>
+      {skills.length > 0 && (
+        <ul className="home-job-skills" aria-label="Kỹ năng">
+          {skills.map((skill) => <li key={skill}>{skill}</li>)}
+        </ul>
+      )}
     </article>
   )
 }
 
-function PopularCategories({ featuredCategory, compactCategories, buildCategorySearchLink, className = '' }) {
-  return (
-    <section className={`soft-radius overflow-hidden border border-slate-100 bg-white shadow-sm ${className}`.trim()}>
-      <div className="border-b border-slate-100 bg-[radial-gradient(circle_at_top_left,#dbeafe,transparent_34%),linear-gradient(135deg,#ffffff,#f8fbff)] p-4">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <h3 className="text-[15px] font-bold text-slate-800">Danh mục phổ biến</h3>
-          <span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-extrabold uppercase tracking-wide text-blue-600">Hot</span>
-        </div>
-        <p className="text-[12px] leading-5 text-slate-500">Khám phá nhanh các nhóm việc làm đang có nhiều cơ hội.</p>
-      </div>
-
-      <div className="p-3">
-        {featuredCategory ? (
-          <Link to={buildCategorySearchLink(featuredCategory)} className="group mb-3 block rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-600 to-cyan-500 p-3 text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-            <div className="mb-3 flex items-start justify-between gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/18 backdrop-blur">
-                <span className="material-symbols-outlined !text-[20px]">rocket_launch</span>
-              </span>
-              <span className="rounded-full bg-white/18 px-2 py-1 text-[10px] font-bold">Top trend</span>
-            </div>
-            <p className="line-clamp-1 text-[14px] font-black">{featuredCategory.name}</p>
-            <div className="mt-1 flex items-center justify-between text-[11px] text-white/85">
-              <span>{featuredCategory.count ? `${featuredCategory.count} việc đang mở` : 'Khám phá ngay'}</span>
-              <span className="material-symbols-outlined !text-[16px] transition group-hover:translate-x-0.5">arrow_forward</span>
-            </div>
-          </Link>
-        ) : null}
-
-        <div className="grid grid-cols-2 gap-2">
-          {compactCategories.map((item, index) => {
-            const tone = CATEGORY_TONES[index % CATEGORY_TONES.length]
-
-            return (
-              <Link key={item.name} to={buildCategorySearchLink(item)} className={`group rounded-2xl border p-2.5 transition hover:-translate-y-0.5 hover:shadow-sm ${tone.ring}`}>
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="material-symbols-outlined !text-[18px]">{tone.icon}</span>
-                  <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${tone.badge}`}>{item.count || 'Go'}</span>
-                </div>
-                <p className="line-clamp-2 min-h-8 text-[13px] font-extrabold leading-4">{item.name}</p>
-              </Link>
-            )
-          })}
-        </div>
-
-        <Link to="/search-jobs" className="mt-3 flex items-center justify-center gap-1 rounded-xl border border-dashed border-slate-200 py-2 text-[13px] font-bold text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700">
-          Xem tất cả danh mục
-          <span className="material-symbols-outlined !text-[15px]">chevron_right</span>
-        </Link>
-      </div>
-    </section>
-  )
+function batchForPage(source, page) {
+  return source === 'latest' ? Math.ceil(page / 2) : page
 }
 
-function FloatingQuickActions() {
-  const favoriteIds = useFavoriteStore((state) => state.favoriteIds)
+function homeJobsQuery(source, page, filters = {}) {
+  const limit = source === 'latest' ? LATEST_BATCH : PAGE_LIMIT
+  const batch = batchForPage(source, page)
+  return {
+    queryKey: ['jobs', 'home', source, { page: batch, limit, filters }],
+    queryFn: () => (source === 'featured' ? loadFeaturedJobs : loadLatestJobs)({ page: batch, limit, filters }),
+    staleTime: 60000,
+    retry: 1,
+  }
+}
 
-  return (
-    <div className="fixed bottom-5 right-3 z-40 flex flex-col gap-2 sm:right-5">
-      <Link
-        to="/favorites"
-        aria-label={`Việc yêu thích (${favoriteIds.size})`}
-        title="Việc yêu thích"
-        className="relative flex h-11 w-11 items-center justify-center rounded-full border border-slate-100 bg-white text-[#2b59ff] shadow-[0_8px_20px_-12px_rgba(15,23,42,0.55)] transition hover:-translate-y-0.5 hover:border-blue-200 hover:bg-blue-50 hover:shadow-md"
-      >
-        <span className="material-symbols-outlined !text-[22px]" style={{ fontVariationSettings: "'FILL' 1" }}>
-          favorite
-        </span>
-        <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#2b59ff] px-1 text-[10px] font-extrabold leading-none text-white">
-          {favoriteIds.size}
-        </span>
-      </Link>
-
-      <button
-        type="button"
-        aria-label="Kết nối"
-        title="Kết nối"
-        className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-100 bg-white text-[#2b59ff] shadow-[0_8px_20px_-12px_rgba(15,23,42,0.55)] transition hover:-translate-y-0.5 hover:border-blue-200 hover:bg-blue-50 hover:shadow-md"
-      >
-        <span className="material-symbols-outlined !text-[22px]">person_add</span>
-      </button>
-
-      <button
-        type="button"
-        aria-label="Góp ý"
-        title="Góp ý"
-        className="flex h-14 w-11 flex-col items-center justify-center gap-0.5 rounded-xl border border-slate-100 bg-white text-[#2b59ff] shadow-[0_8px_20px_-12px_rgba(15,23,42,0.55)] transition hover:-translate-y-0.5 hover:border-blue-200 hover:bg-blue-50 hover:shadow-md"
-      >
-        <span className="material-symbols-outlined !text-[21px]">chat</span>
-        <span className="text-[9px] font-bold leading-none">Góp ý</span>
-      </button>
-
-      <button
-        type="button"
-        aria-label="Hỗ trợ"
-        title="Hỗ trợ"
-        className="flex h-14 w-11 flex-col items-center justify-center gap-0.5 rounded-xl border border-slate-100 bg-white text-[#2b59ff] shadow-[0_8px_20px_-12px_rgba(15,23,42,0.55)] transition hover:-translate-y-0.5 hover:border-blue-200 hover:bg-blue-50 hover:shadow-md"
-      >
-        <span className="material-symbols-outlined !text-[21px]">support_agent</span>
-        <span className="text-[9px] font-bold leading-none">Hỗ trợ</span>
-      </button>
-    </div>
-  )
+// Keep both halves of a fetched batch in the same order when paging back and forth.
+function alternateCompanies(jobs = []) {
+  const ordered = []
+  for (let start = 0; start < jobs.length; start += LATEST_BATCH) {
+    const groups = new Map()
+    for (const job of jobs.slice(start, start + LATEST_BATCH)) {
+      const key = job.companyId || job.company
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key).push(job)
+    }
+    for (let i = 0; groups.size; i++) {
+      for (const [key, group] of groups) {
+        ordered.push(group[i])
+        if (i + 1 === group.length) groups.delete(key)
+      }
+    }
+  }
+  return ordered
 }
 
 export default function App() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const session = useCurrentUser()
-  const { isAuthenticated, profileName, profileHandle, profileAvatar } = session
   const favoriteSet = useFavoriteStore((state) => state.favoriteIds)
   const toggleFavoriteInStore = useFavoriteStore((state) => state.toggle)
-  const [featuredJobs, setFeaturedJobs] = useState([])
-  const [latestJobs, setLatestJobs] = useState([])
+  const searchInputRef = useRef(null)
+  const listingsRef = useRef(null)
+  const pageRequestRef = useRef(0)
   const [search, setSearch] = useState('')
-  const [searchError, setSearchError] = useState('')
-  const [bannerOpen, setBannerOpen] = useState(true)
-  const [homeMeta, setHomeMeta] = useState(null)
-  const [typedHeroTitle, setTypedHeroTitle] = useState('')
-  const [isLoadingJobs, setIsLoadingJobs] = useState(true)
-  const [featuredPagination, setFeaturedPagination] = useState(null)
-  const [latestPagination, setLatestPagination] = useState(null)
-  const [isLoadingMoreFeatured, setIsLoadingMoreFeatured] = useState(false)
-  const [isLoadingMoreLatest, setIsLoadingMoreLatest] = useState(false)
+  const [location, setLocation] = useState('')
+  const [categories, setCategories] = useState([])
+  const [showcaseCategories, setShowcaseCategories] = useState([])
+  const [{ mode, page }, setSelection] = useState({ mode: 'companies', page: 1 })
+  const [filter, setFilter] = useState({ dimension: 'location', value: '' })
+  const filters = useMemo(() => getHomeJobParams(filter.dimension, filter.value), [filter])
+  const [isReducedMotion, setIsReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [pendingPage, setPendingPage] = useState(null)
+  const [failedPage, setFailedPage] = useState(null)
+  const [isJobsFocused, setIsJobsFocused] = useState(false)
+  const [isJobsVisible, setIsJobsVisible] = useState(false)
+  const [isDocumentVisible, setIsDocumentVisible] = useState(() => !document.hidden)
+  const [favoriteError, setFavoriteError] = useState('')
+  const source = mode === 'companies' ? 'latest' : mode
+  const jobsQuery = useQuery(homeJobsQuery(source, page, filters))
+  const featuredQuery = useActiveHomePromotions()
+  const view = jobsQuery.data
+  const totalJobs = Number(view?.pagination?.total ?? 0)
+  const totalPages = Math.max(1, Math.ceil(totalJobs / PAGE_LIMIT))
+  const orderedJobs = mode === 'companies' ? alternateCompanies(view?.jobs) : view?.jobs || []
+  const offset = source === 'latest' ? ((page - 1) % 2) * PAGE_LIMIT : 0
+  const visibleJobs = orderedJobs.slice(offset, offset + PAGE_LIMIT)
+  const reduceHomeMotion = isReducedMotion && !ALLOW_PREVIEW_MOTION
+  const isRotating = !reduceHomeMotion && !isJobsFocused
+    && isJobsVisible && isDocumentVisible && !jobsQuery.isFetching && !jobsQuery.isError
+    && !pendingPage && !failedPage && totalPages > 1 && visibleJobs.length > 0
 
   useEffect(() => {
-    const loadData = async () => {
-      setIsLoadingJobs(true)
-      try {
-        const [featuredData, latestData, homeData] = await Promise.all([
-          loadFeaturedJobs({ page: 1, limit: FEATURED_PAGE_LIMIT }).catch(() => ({ jobs: [], pagination: null })),
-          loadLatestJobs({ page: 1, limit: LATEST_PAGE_LIMIT }).catch(() => ({ jobs: [], pagination: null })),
-          loadHomeMeta().catch(() => null),
-        ])
-        setFeaturedJobs(featuredData?.jobs || [])
-        setLatestJobs(latestData?.jobs || [])
-        setFeaturedPagination(featuredData?.pagination || null)
-        setLatestPagination(latestData?.pagination || null)
-        setHomeMeta(homeData)
-      } finally {
-        setIsLoadingJobs(false)
-      }
-    }
-    loadData()
+    let active = true
+
+    loadHomeMeta().then((meta) => {
+      if (!active) return
+      const bySlug = new Map((meta?.categories || []).map((category) => [category.slug, category]))
+      setShowcaseCategories(meta.categories.map((category) => ({
+        ...category,
+        children: meta.categories.filter((child) => child.parentId === category.id),
+      })))
+      setCategories(HOME_CATEGORIES.flatMap(([slug, label]) => {
+        const category = bySlug.get(slug)
+        return category ? [{ ...category, label, children: meta.categories.filter((child) => child.parentId === category.id) }] : []
+      }))
+    }).catch(() => {})
+
+    return () => { active = false }
   }, [])
 
-  const sidebarJobs = useMemo(() => {
-    const merged = [...featuredJobs, ...latestJobs]
-    const seen = new Set()
-    return merged.filter((job) => {
-      if (!job?.id || seen.has(job.id)) return false
-      seen.add(job.id)
-      return true
-    })
-  }, [featuredJobs, latestJobs])
-
-  const appendUniqueJobs = (currentJobs, nextJobs) => {
-    const seen = new Set(currentJobs.map((job) => job.id))
-    const merged = [...currentJobs]
-
-    nextJobs.forEach((job) => {
-      if (!job?.id || seen.has(job.id)) return
-      seen.add(job.id)
-      merged.push(job)
-    })
-
-    return merged
-  }
-
-  const handleLoadMoreFeatured = async () => {
-    if (isLoadingMoreFeatured || !featuredPagination?.has_next) return
-
-    setIsLoadingMoreFeatured(true)
-    try {
-      const nextPage = Number(featuredPagination?.page || 1) + 1
-      const response = await loadFeaturedJobs({ page: nextPage, limit: FEATURED_PAGE_LIMIT })
-      setFeaturedJobs((current) => appendUniqueJobs(current, response?.jobs || []))
-      setFeaturedPagination(response?.pagination || null)
-    } catch (error) {
-      console.error('Failed to load more featured jobs', error)
-    } finally {
-      setIsLoadingMoreFeatured(false)
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => {
+      setIsJobsVisible(entry.isIntersecting && entry.intersectionRatio >= 0.1)
+    }, { threshold: [0, 0.1] })
+    observer.observe(listingsRef.current)
+    const onVisibilityChange = () => setIsDocumentVisible(!document.hidden)
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const onMotionChange = (event) => setIsReducedMotion(event.matches)
+    motion.addEventListener('change', onMotionChange)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      observer.disconnect()
+      pageRequestRef.current += 1
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      motion.removeEventListener('change', onMotionChange)
     }
-  }
+  }, [])
 
-  const handleLoadMoreLatest = async () => {
-    if (isLoadingMoreLatest || !latestPagination?.has_next) return
-
-    setIsLoadingMoreLatest(true)
+  const changePage = useCallback(async (nextPage) => {
+    const request = ++pageRequestRef.current
+    setPendingPage(nextPage)
+    setFailedPage(null)
     try {
-      const nextPage = Number(latestPagination?.page || 1) + 1
-      const response = await loadLatestJobs({ page: nextPage, limit: LATEST_PAGE_LIMIT })
-      setLatestJobs((current) => appendUniqueJobs(current, response?.jobs || []))
-      setLatestPagination(response?.pagination || null)
-    } catch (error) {
-      console.error('Failed to load more latest jobs', error)
+      const result = await queryClient.fetchQuery(homeJobsQuery(source, nextPage, filters))
+      const lastPage = Math.max(1, Math.ceil((result.pagination?.total ?? result.jobs.length) / PAGE_LIMIT))
+      if (request === pageRequestRef.current) setSelection({ mode, page: Math.min(nextPage, lastPage) })
+    } catch {
+      if (request === pageRequestRef.current) setFailedPage(nextPage)
     } finally {
-      setIsLoadingMoreLatest(false)
+      if (request === pageRequestRef.current) setPendingPage(null)
     }
-  }
-
-  const heroTitle = homeMeta?.hero?.title || 'MYCODER.COM'
+  }, [mode, queryClient, source, filters])
 
   useEffect(() => {
-    let index = 0
-    let typingTimer
-
-    const startTimer = window.setTimeout(() => {
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        setTypedHeroTitle(heroTitle)
-        return
-      }
-
-      setTypedHeroTitle('')
-      typingTimer = window.setInterval(() => {
-        index += 1
-        setTypedHeroTitle(heroTitle.slice(0, index))
-
-        if (index >= heroTitle.length) {
-          window.clearInterval(typingTimer)
-        }
-      }, 95)
-    }, 260)
-
-    return () => {
-      window.clearTimeout(startTimer)
-      if (typingTimer) window.clearInterval(typingTimer)
+    if (!jobsQuery.isSuccess || totalPages < 2) return
+    const nextPage = page >= totalPages ? 1 : page + 1
+    if (batchForPage(source, nextPage) !== batchForPage(source, page)) {
+      void queryClient.prefetchQuery(homeJobsQuery(source, nextPage, filters))
     }
-  }, [heroTitle])
-  const heroSubtitle = homeMeta?.hero?.subtitle || 'Nền tảng việc làm công nghệ chất lượng cho developer Việt Nam.'
+  }, [jobsQuery.isSuccess, page, source, totalPages, queryClient, filters])
 
-  const toggleFavorite = (key) => {
-    if (!isAuthenticated) {
+  useEffect(() => {
+    if (!isRotating) return undefined
+    const timer = window.setInterval(() => {
+      // A preview is portalled outside the grid; do not replace its underlying job.
+      if (listingsRef.current?.querySelector('.home-job-title a[aria-expanded="true"]')) return
+      void changePage(page >= totalPages ? 1 : page + 1)
+    }, JOB_PAGE_INTERVAL_MS)
+    return () => window.clearInterval(timer)
+  }, [isRotating, page, totalPages, changePage])
+
+  const handleSearch = (event) => {
+    event.preventDefault()
+    navigate(searchUrl({ q: search.trim(), location: location === 'Remote' ? '' : location, job_type: location === 'Remote' ? 'remote' : '' }))
+  }
+
+  const selectMode = (nextMode) => {
+    pageRequestRef.current += 1
+    setPendingPage(null)
+    setFailedPage(null)
+    setSelection({ mode: nextMode, page: 1 })
+  }
+
+  const changeFilter = (nextFilter) => {
+    selectMode(mode)
+    setFilter(nextFilter)
+  }
+
+  const toggleFavorite = async (id) => {
+    if (!session.isAuthenticated) {
       navigate('/login', { state: { from: { pathname: '/', search: '' } } })
       return
     }
 
-    void toggleFavoriteInStore(key).catch((error) => {
-      console.error('Failed to update favorite job', error)
-    })
-  }
-
-  const popularCategories = useMemo(() => (homeMeta?.categories || []).filter((item) => item?.name).slice(0, 6), [homeMeta])
-  const featuredCategory = popularCategories[0]
-  const compactCategories = popularCategories.slice(1, 5)
-  const buildCategorySearchLink = (category) => {
-    const params = new URLSearchParams({
-      category_id: String(category.id),
-      category_name: category.name,
-    })
-    return `/search-jobs?${params.toString()}`
-  }
-
-  const handleSearchNavigate = () => {
-    const q = search.trim()
-
-    if (!q) {
-      setSearchError('Vui lòng nhập từ khóa trước khi tìm kiếm.')
-      return
+    setFavoriteError('')
+    try {
+      await toggleFavoriteInStore(id)
+    } catch {
+      setFavoriteError('Không cập nhật được việc đã lưu. Vui lòng thử lại.')
     }
-
-    setSearchError('')
-    navigate(`/search-jobs?q=${encodeURIComponent(q)}`)
   }
 
   return (
-    <div className="bg-white text-on-surface">
-      <PublicHeader session={session} />
-
-      <main className="mx-auto max-w-[1440px] px-4 py-3 sm:px-6 sm:py-4">
-        <div className={`soft-radius mb-4 flex items-start gap-2 border border-slate-100 bg-white p-3 shadow-sm transition-all duration-300 sm:mb-6 sm:flex-row sm:items-center sm:justify-between sm:p-2.5 ${bannerOpen ? 'max-h-32 opacity-100 sm:max-h-28' : 'pointer-events-none max-h-0 overflow-hidden opacity-0'}`}>
-          <div className="flex min-w-0 flex-1 items-start gap-2 text-[13px] leading-5 sm:flex-none sm:items-center sm:gap-3 sm:text-sm">
-            <span className="shrink-0 font-semibold text-orange-500">Tin hot:</span>
-            <span className="min-w-0 text-slate-600">{homeMeta?.hero?.announcement || 'Cập nhật việc làm mới mỗi ngày cho cộng đồng lập trình viên.'}</span>
-          </div>
-          <button
-            type="button"
-            aria-label="Đóng thông báo"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 sm:h-auto sm:w-auto sm:rounded-none sm:hover:bg-transparent"
-            onClick={() => setBannerOpen(false)}
-          >
-            <span className="material-symbols-outlined text-sm">close</span>
-          </button>
-        </div>
-
-        <section className="mx-auto mb-6 max-w-[1360px] animate-fade-up lg:mb-10">
-          <div className="soft-radius relative flex h-[220px] items-center overflow-hidden bg-gradient-to-r from-[#20c3d0] via-[#2489d2] to-[#1e58b1] shadow-lg md:h-[280px]">
-            <div className="z-10 w-full px-5 text-left text-white md:w-[72%] md:px-14">
-              <h1 className="typewriter-title mb-2 text-[32px] font-black leading-tight tracking-tight md:text-[56px]" aria-label={heroTitle}>
-                {typedHeroTitle || '\u00a0'}
-              </h1>
-              <p className="text-base font-medium leading-7 opacity-95 md:text-2xl">{heroSubtitle}</p>
+    <div className="home-page">
+      <a className="home-skip" href="#home-main">Đến nội dung chính</a>
+      <PublicHeader session={session} activeNav="/search-jobs" containerClassName="home-container" />
+      <main id="home-main">
+        <section className="home-discover" aria-labelledby="home-title">
+          <div className="home-container">
+            <div className="home-intro">
+              <h1 id="home-title">MYCODER - Kết nối đam mê, mở lối sự nghiệp IT</h1>
+              <Link className="home-text-link home-employer" to="/employer-post-job">Đăng tin tuyển dụng <Icon>north_east</Icon></Link>
             </div>
-            <div className="pointer-events-none absolute inset-0 opacity-10" style={{ backgroundImage: 'radial-gradient(#fff 1px, transparent 1px)', backgroundSize: '20px 20px' }}></div>
+            <form className="home-search" role="search" aria-label="Tìm việc làm" onSubmit={handleSearch}>
+              <div className="home-search-field">
+                <Icon>search</Icon>
+                <div>
+                  <label htmlFor="home-job-search">Vị trí hoặc kỹ năng</label>
+                  <HomeSearchInput inputRef={searchInputRef} value={search} onChange={setSearch} reducedMotion={reduceHomeMotion} />
+                </div>
+                <button
+                  type="button"
+                  className="home-search-clear"
+                  aria-label="Xoá từ khoá"
+                  title="Xoá từ khoá"
+                  disabled={!search}
+                  onClick={() => {
+                    setSearch('')
+                    searchInputRef.current?.focus()
+                  }}
+                ><Icon>close</Icon></button>
+              </div>
+              <div className="home-search-field home-location">
+                <Icon>location_on</Icon>
+                <LocationSelect options={LOCATIONS} value={location} onChange={setLocation} />
+              </div>
+              <button type="submit" className="home-primary"><Icon>search</Icon> Tìm việc làm</button>
+            </form>
+            <div className={`home-showcase ${categories.length ? 'has-categories' : ''}`}>
+              <HomeCategories categories={categories} />
+              <HomeBanner />
+            </div>
           </div>
         </section>
 
-        <div className="mx-auto max-w-[1360px]">
-          <div className="grid grid-cols-1 gap-8 pb-12 lg:grid-cols-12">
-            <aside className="order-1 space-y-4 lg:order-none lg:col-span-2 animate-fade-up" style={{ animationDelay: '70ms' }}>
-              <div className="soft-radius border border-slate-100 bg-white p-4 shadow-sm">
-                {isAuthenticated ? (
-                  <>
-                    <div className="mb-6 flex flex-col items-center text-center">
-                      <div className="mb-3 h-16 w-16 overflow-hidden rounded-full border border-slate-100 bg-slate-100">
-                        <UserAvatar src={profileAvatar} name={profileName} className="h-full w-full" textClassName="text-lg" />
-                      </div>
-                      <p className="max-w-full truncate text-sm font-bold text-slate-800">{profileName}</p>
-                      <p className="max-w-full truncate text-[11px] text-slate-400">{profileHandle}</p>
-                    </div>
-                    <nav className="space-y-1">
-                      {[
-                        { label: 'Việc làm', to: '#' },
-                        { label: 'Việc đã ứng tuyển', to: '/jobs' },
-                        { label: 'Việc yêu thích', to: '/favorites' },
-                        { label: 'Quản lý việc', to: '/dashboard' },
-                      ].map((item, i) =>
-                        item.to === '#' ? (
-                          <a key={item.label} className={`soft-radius flex items-center gap-3 px-3 py-2 text-[14px] font-medium transition-colors ${i === 0 ? 'bg-blue-50 font-semibold text-primary' : 'text-slate-600 hover:bg-slate-50'}`} href="#">
-                            {item.label}
-                          </a>
-                        ) : (
-                          <Link key={item.label} className={`soft-radius flex items-center gap-3 px-3 py-2 text-[14px] font-medium transition-colors ${i === 0 ? 'bg-blue-50 font-semibold text-primary' : 'text-slate-600 hover:bg-slate-50'}`} to={item.to}>
-                            {item.label}
-                          </Link>
-                        ),
-                      )}
-                    </nav>
-                  </>
-                ) : (
-                  <div className="space-y-3 text-center">
-                    <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-[#2b59ff]">
-                      <span className="material-symbols-outlined">person</span>
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-slate-800">Tham gia MYCODER</p>
-                      <p className="mt-1 text-xs leading-5 text-slate-500">Đăng nhập để lưu việc, ứng tuyển và quản lý hồ sơ.</p>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Link to="/login" className="inline-flex h-10 items-center justify-center rounded-full border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:border-sky-200 hover:text-sky-800">
-                        Đăng nhập
-                      </Link>
-                      <Link to="/register" className="inline-flex h-10 items-center justify-center rounded-full bg-[#2b59ff] px-3 text-xs font-bold text-white transition hover:bg-[#1f4bf1]">
-                        Đăng ký
-                      </Link>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <PopularCategories
-                featuredCategory={featuredCategory}
-                compactCategories={compactCategories}
-                buildCategorySearchLink={buildCategorySearchLink}
-                className="hidden lg:block"
-              />
-            </aside>
-
-            <div className="order-2 space-y-5 lg:order-none lg:col-span-7 animate-fade-up" style={{ animationDelay: '120ms' }}>
-              <div className="soft-radius border border-slate-100 bg-white p-5 shadow-sm">
-                <div className="mb-4 flex items-center gap-2 text-[15px] font-bold text-primary">
-                  <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>work</span>
-                  Tìm kiếm việc làm
-                </div>
-                <div className="relative mb-4 flex flex-col gap-2 sm:block">
-                  <span className="material-symbols-outlined absolute left-4 top-[22px] -translate-y-1/2 text-slate-400 sm:top-1/2">search</span>
-                  <input
-                    className="soft-radius w-full border border-slate-200 py-2.5 pl-11 pr-4 text-[15px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 sm:pr-32"
-                    placeholder="Tìm kiếm công việc, kỹ năng, công ty..."
-                    type="text"
-                    value={search}
-                    onChange={(e) => {
-                      setSearch(e.target.value)
-                      if (searchError) setSearchError('')
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleSearchNavigate()
-                    }}
-                  />
-                  <button type="button" onClick={handleSearchNavigate} className="h-10 rounded-md bg-[#2b59ff] px-4 text-[13px] font-bold text-white transition hover:bg-[#1f4bf1] sm:absolute sm:right-1.5 sm:top-1/2 sm:h-9 sm:-translate-y-1/2">
-                    Tìm kiếm
-                  </button>
-                  {searchError ? <p className="mt-2 text-[12px] font-semibold text-rose-500 sm:absolute sm:left-0 sm:top-full">{searchError}</p> : null}
-                </div>
-              </div>
-
-              <PopularCategories
-                featuredCategory={featuredCategory}
-                compactCategories={compactCategories}
-                buildCategorySearchLink={buildCategorySearchLink}
-                className="lg:hidden"
-              />
-
-              <section>
-                <div className="soft-radius mb-5 overflow-hidden border border-[#cae5ff] bg-[linear-gradient(135deg,#eff8ff_0%,#f8fbff_45%,#ffffff_100%)] shadow-sm">
-                  <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-5">
-                    <div>
-                      <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-[#2b59ff]/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.24em] text-[#2b59ff]">
-                        <span className="material-symbols-outlined !text-[15px]">workspace_premium</span>
-                        Gợi ý nổi bật
-                      </div>
-                      <h2 className="text-[20px] font-black tracking-tight text-slate-900">Việc làm tốt nhất</h2>
-                      <p className="mt-1 text-[14px] leading-6 text-slate-600">Những cơ hội được ưu tiên hiển thị nhằm phù hợp hơn với mục tiêu của bạn.</p>
-                    </div>
-                  </div>
-                </div>
-                <div className="space-y-4">
-                  {featuredJobs.map((job, index) => (
-                    <JobCard key={`featured-${job.id}`} job={job} favoriteSet={favoriteSet} onToggleFavorite={toggleFavorite} animationDelay={`${180 + index * 50}ms`} />
+        <section
+          ref={listingsRef}
+          className="home-listings"
+          aria-labelledby="home-jobs-title"
+          aria-busy={jobsQuery.isPending || Boolean(pendingPage)}
+          onFocusCapture={(event) => setIsJobsFocused(event.target.matches(':focus-visible'))}
+          onKeyDown={() => setIsJobsFocused(true)}
+          onBlurCapture={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setIsJobsFocused(false)
+          }}
+        >
+          <div className="home-container">
+            <div className="home-section-heading">
+              <h2 id="home-jobs-title">{mode === 'companies' ? 'Việc làm đang tuyển' : mode === 'latest' ? 'Việc làm mới nhất' : 'Việc làm nổi bật'}</h2>
+              <div className="home-list-actions">
+                <div className="home-list-modes" role="group" aria-label="Danh sách việc làm">
+                  {[['companies', 'Đa dạng công ty'], ['latest', 'Mới nhất'], ...(featuredQuery.data?.jobs?.length ? [['featured', 'Nổi bật']] : [])].map(([value, label]) => (
+                    <button key={value} type="button" aria-pressed={mode === value} onClick={() => selectMode(value)}>{label}</button>
                   ))}
-                  {!isLoadingJobs && featuredJobs.length === 0 && (
-                    <div className="soft-radius border border-dashed border-slate-200 bg-white px-4 py-5 text-center text-[13px] text-slate-500">
-                      Chưa có việc làm nổi bật để hiển thị.
-                    </div>
-                  )}
-                  {featuredPagination?.has_next && (
-                    <div className="flex justify-center pt-2">
-                      <button
-                        type="button"
-                        onClick={handleLoadMoreFeatured}
-                        disabled={isLoadingMoreFeatured}
-                        className="inline-flex h-11 items-center justify-center rounded-full border border-[#b7d7ff] bg-white px-5 text-[13px] font-bold text-[#2b59ff] transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        {isLoadingMoreFeatured ? 'Đang tải...' : 'Xem thêm'}
-                      </button>
-                    </div>
-                  )}
                 </div>
-              </section>
-
-              <section>
-                <div className="soft-radius mb-5 overflow-hidden border border-[#d7eef2] bg-[linear-gradient(135deg,#f2fbfd_0%,#f7fdff_48%,#ffffff_100%)] shadow-sm">
-                  <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-5">
-                    <div>
-                      <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-[#20c3d0]/12 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.24em] text-[#168fa5]">
-                        <span className="material-symbols-outlined !text-[15px]">schedule</span>
-                        Mới cập nhật
-                      </div>
-                      <h2 className="text-[20px] font-black tracking-tight text-slate-900">Việc làm mới nhất</h2>
-                      <p className="mt-1 text-[14px] leading-6 text-slate-600">Cập nhật liên tục các tin đăng mới để bạn theo dõi và ứng tuyển nhanh hơn.</p>
-                    </div>
-                  </div>
-                </div>
-                <div className="space-y-4">
-                  {latestJobs.map((job, index) => (
-                    <JobCard key={`latest-${job.id}`} job={job} favoriteSet={favoriteSet} onToggleFavorite={toggleFavorite} animationDelay={`${320 + index * 50}ms`} />
-                  ))}
-                  {!isLoadingJobs && latestJobs.length === 0 && (
-                    <div className="soft-radius border border-dashed border-slate-200 bg-white px-4 py-5 text-center text-[13px] text-slate-500">
-                      Chưa có job mới nhất để hiển thị.
-                    </div>
-                  )}
-                  {latestPagination?.has_next && (
-                    <div className="flex justify-center pt-2">
-                      <button
-                        type="button"
-                        onClick={handleLoadMoreLatest}
-                        disabled={isLoadingMoreLatest}
-                        className="inline-flex h-11 items-center justify-center rounded-full border border-[#bce8ee] bg-white px-5 text-[13px] font-bold text-[#168fa5] transition hover:bg-cyan-50 disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        {isLoadingMoreLatest ? 'Đang tải...' : 'Xem thêm'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </section>
+                <Link to="/search-jobs" className="home-text-link">Xem tất cả</Link>
+              </div>
             </div>
-
-            <aside className="order-3 space-y-5 lg:order-none lg:col-span-3 animate-fade-up" style={{ animationDelay: '170ms' }}>
-              <div className="soft-radius border border-slate-100 bg-white p-6 shadow-sm">
-                <h2 className="mb-6 flex items-center gap-2 text-[18px] font-bold text-slate-800">
-                  <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>trending_up</span>
-                  Công việc nổi bật
-                </h2>
-                <div className="space-y-2.5">
-                  {sidebarJobs.slice(0, 5).map((job, i) => (
-                    <Link key={job.id} to={`/job-detail/${job.id}`} className="soft-radius flex cursor-pointer items-start gap-3 px-2 py-1.5 transition-all hover:bg-slate-50">
-                      <span className="pt-0.5 text-[17px] font-bold text-primary">{i + 1}.</span>
-                      <p className="text-[14px] font-medium leading-6 text-slate-700">{job.title}</p>
-                    </Link>
-                  ))}
-                  {!isLoadingJobs && sidebarJobs.length === 0 && (
-                    <p className="text-[13px] text-slate-500">Chưa có dữ liệu công việc để hiển thị.</p>
-                  )}
-                </div>
+            <HomeJobFilters
+              dimension={filter.dimension}
+              value={filter.value}
+              locations={LOCATIONS}
+              categories={categories}
+              onDimensionChange={(dimension) => changeFilter({ dimension, value: '' })}
+              onValueChange={(value) => changeFilter({ ...filter, value })}
+            />
+            <HomeJobTip />
+            {jobsQuery.isPending ? (
+              <div className="home-job-grid" aria-label="Đang tải việc làm">
+                {Array.from({ length: PAGE_LIMIT }, (_, index) => (
+                  <div key={index} className="home-job home-job-skeleton" aria-hidden="true"><span /><span /><span /></div>
+                ))}
               </div>
-            </aside>
+            ) : visibleJobs.length > 0 ? (
+              <div className="home-job-grid">
+                {visibleJobs.map((job) => (
+                  <JobCard key={job.id} job={job} isSaved={favoriteSet.has(job.id)} onSave={toggleFavorite} isPromoted={featuredQuery.data?.ids.has(job.id)} />
+                ))}
+              </div>
+            ) : !jobsQuery.isError && <p className="home-status">Chưa có tin tuyển dụng trong danh sách này.</p>}
+            {(jobsQuery.isError || failedPage) && (
+              <div className="home-list-error">
+                <p role="alert">Không tải được trang việc làm. Vui lòng thử lại.</p>
+                <button type="button" className="home-secondary" disabled={jobsQuery.isFetching || Boolean(pendingPage)} onClick={() => failedPage ? changePage(failedPage) : jobsQuery.refetch()}><Icon>refresh</Icon> Thử lại</button>
+              </div>
+            )}
+            {totalJobs > 0 && (
+              <nav className="home-pagination" aria-label="Phân trang việc làm">
+                <button
+                  type="button"
+                  aria-label="Trang việc làm trước"
+                  title="Trang trước"
+                  aria-disabled={page <= 1 || Boolean(pendingPage)}
+                  onClick={() => {
+                    if (page > 1 && !pendingPage) void changePage(page - 1)
+                  }}
+                ><Icon>chevron_left</Icon></button>
+                <p className="home-pagination-count" aria-live={isRotating ? 'off' : 'polite'} aria-atomic="true">
+                  <strong>{page}</strong><span> / {totalPages} trang</span>
+                </p>
+                <button
+                  type="button"
+                  aria-label="Trang việc làm tiếp theo"
+                  title="Trang tiếp theo"
+                  aria-disabled={page >= totalPages || Boolean(pendingPage)}
+                  onClick={() => {
+                    if (page < totalPages && !pendingPage) void changePage(page + 1)
+                  }}
+                ><Icon>chevron_right</Icon></button>
+              </nav>
+            )}
           </div>
-        </div>
+        </section>
+
+        <HomeSponsoredJobs />
+        <HomeCategoryShowcase categories={showcaseCategories} />
+        <HomeCompaniesShowcase />
       </main>
-
-      <FloatingQuickActions />
-
-      <footer className="border-t border-slate-200 bg-slate-50 py-10 text-slate-600">
-        <div className="mx-auto max-w-[1440px] px-6">
-          <div className="mb-10 grid grid-cols-2 gap-x-8 gap-y-10 md:grid-cols-4 lg:grid-cols-6">
-            <div className="col-span-2">
-              <div className="mb-4 flex items-center text-xl font-bold tracking-tight text-[#2b59ff]">
-                <span className="material-symbols-outlined mr-1 text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>code</span>
-                MYCODER
-              </div>
-              <p className="mb-6 max-w-xs text-[13px] leading-relaxed text-slate-500">{homeMeta?.footer?.brandDescription || 'Nền tảng kết nối nhà tuyển dụng và developer chất lượng cao tại Việt Nam.'}</p>
-            </div>
-            {(homeMeta?.footer?.columns?.length ? homeMeta.footer.columns : DEFAULT_FOOTER_COLUMNS).map((col) => (
-              <div key={col.title}>
-                <h4 className="mb-4 text-[13px] font-bold uppercase tracking-wider text-slate-900">{col.title}</h4>
-                <ul className="space-y-2.5 text-[13px]">
-                  {(col.links || []).map((link) => {
-                    const label = typeof link === 'string' ? link : link.label
-                    const to = typeof link === 'string' ? '#' : link.to
-
-                    return (
-                      <li key={label}>
-                        {to === '#' ? (
-                          <a className="transition-colors hover:text-primary" href="#">{label}</a>
-                        ) : (
-                          <Link className="transition-colors hover:text-primary" to={to}>{label}</Link>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
-            ))}
-          </div>
-          <div className="flex flex-col gap-3 border-t border-slate-200 pt-5 text-[12px] text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-            <span>© 2026 MYCODER. Kết nối đúng người, đúng cơ hội.</span>
-            <div className="flex items-center gap-4">
-              <a className="transition-colors hover:text-primary" href="#">Điều khoản</a>
-              <a className="transition-colors hover:text-primary" href="#">Bảo mật</a>
-            </div>
-          </div>
+      <FloatingQuickActions isAuthenticated={session.isAuthenticated} />
+      {favoriteError && (
+        <div className="home-favorite-error" role="alert">
+          <p>{favoriteError}</p>
+          <button type="button" aria-label="Đóng thông báo" onClick={() => setFavoriteError('')}><Icon>close</Icon></button>
         </div>
-      </footer>
+      )}
+      <PublicFooter />
     </div>
   )
 }

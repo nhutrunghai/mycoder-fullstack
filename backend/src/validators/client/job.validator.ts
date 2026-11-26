@@ -208,8 +208,17 @@ export const searchPublicJobsValidator = z.object({
   })
 })
 
+const homeJobFilters = {
+  location: z.string().trim().min(2).max(100).optional(),
+  job_type: jobTypeSchema.optional(),
+  level: jobLevelSchema.optional(),
+  category_id: z.string().trim().regex(/^[a-fA-F0-9]{24}$/).optional(),
+  salary_band: z.enum(['under-15', '15-to-25', '25-plus', 'negotiable']).optional()
+}
+
 export const getLatestPublicJobsValidator = z.object({
   query: z.object({
+    ...homeJobFilters,
     page: z.coerce.number().int().min(1).optional().default(1),
     limit: z.coerce.number().int().min(1).max(50).optional().default(8)
   })
@@ -217,6 +226,8 @@ export const getLatestPublicJobsValidator = z.object({
 
 export const getFeaturedPublicJobsValidator = z.object({
   query: z.object({
+    ...homeJobFilters,
+    paid_only: z.enum(['true', 'false']).optional(),
     page: z.coerce.number().int().min(1).optional().default(1),
     limit: z.coerce.number().int().min(1).max(50).optional().default(8)
   })

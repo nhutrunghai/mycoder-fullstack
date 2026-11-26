@@ -63,6 +63,7 @@ export const loadPublicJobDetail = async (
             logo: '$company.logo',
             website: '$company.website',
             address: '$company.address',
+            verified: '$company.verified',
             description: '$company.description'
           }
         }

@@ -185,6 +185,7 @@ export default function JobDetail() {
   const alreadyWithdrawn = withdrawn || applicationStatus === 'withdrawn'
   const hasActiveApplication = hasApplied && !alreadyWithdrawn
   const actionJobId = job?.applyId || job?.backendId || job?.id
+  const companyPath = job?.companyId && job.companyFacts?.verified ? `/companies/${job.companyId}` : null
   const isFavorite = favoriteIds.has(String(actionJobId || ''))
   const submitSearch = () => {
     const params = new URLSearchParams()
@@ -402,7 +403,9 @@ export default function JobDetail() {
                     <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">{job.workMode}</span>
                   </div>
                   <h1 className="max-w-4xl text-[22px] font-semibold leading-tight tracking-tight text-slate-950 sm:text-[25px]">{job.title}</h1>
-                  <p className="mt-1.5 text-[16px] font-semibold text-slate-800">{job.company}</p>
+                  <p className="mt-1.5 text-[16px] font-semibold text-slate-800">
+                    {companyPath ? <Link to={companyPath} className="text-blue-700 hover:underline">{job.company}</Link> : job.company}
+                  </p>
                   <p className="mt-3 max-w-3xl text-[14px] leading-6 text-slate-600">{job.summary}</p>
                 </div>
                 <div className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-[13px] font-medium text-slate-600 lg:w-auto">
@@ -466,8 +469,8 @@ export default function JobDetail() {
                   aria-pressed={isFavorite}
                   className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border px-5 text-base font-semibold transition disabled:cursor-wait disabled:opacity-60 ${
                     isFavorite
-                      ? 'border-blue-200 bg-blue-50 text-[#1e58b1] hover:bg-blue-100'
-                      : 'border-[#1e58b1] bg-white text-[#1e58b1] hover:bg-blue-50'
+                      ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                      : 'border-rose-500 bg-white text-rose-600 hover:bg-rose-50'
                   }`}
                 >
                   <span className="material-symbols-outlined !text-[21px]" style={{ fontVariationSettings: isFavorite ? "'FILL' 1" : "'FILL' 0" }}>
@@ -543,7 +546,7 @@ export default function JobDetail() {
                           </p>
                         </div>
                       </div>
-                      <span className="material-symbols-outlined text-slate-300 transition group-hover:text-red-400">favorite</span>
+                      <span className="material-symbols-outlined text-red-500 transition group-hover:text-red-600">favorite</span>
                     </div>
 
                     <Link to={`/job-detail/${item.id}`} className="mb-3 block text-[17px] font-bold text-slate-900 transition-colors group-hover:text-primary hover:text-primary">
@@ -600,6 +603,11 @@ export default function JobDetail() {
                   </div>
                 ))}
               </div>
+              {companyPath && (
+                <Link to={companyPath} className="mt-6 inline-flex items-center gap-1 text-sm font-semibold text-blue-700 hover:underline">
+                  Xem hồ sơ công ty <span className="material-symbols-outlined !text-[18px]" aria-hidden="true">arrow_forward</span>
+                </Link>
+              )}
             </section>
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_24px_60px_-45px_rgba(15,23,42,0.4)]">

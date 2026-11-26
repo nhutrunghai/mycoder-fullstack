@@ -12,6 +12,7 @@ const UploadedCvs = lazy(() => import('../../pages/UploadedCvs.jsx'))
 const AuthPortal = lazy(() => import('../../pages/AuthPortal.jsx'))
 const VerifyEmail = lazy(() => import('../../pages/VerifyEmail.jsx'))
 const JobDetail = lazy(() => import('../../pages/JobDetail.jsx'))
+const CompanyProfile = lazy(() => import('../../pages/CompanyProfile.jsx'))
 const Favorites = lazy(() => import('../../pages/Favorites.jsx'))
 const SearchJobs = lazy(() => import('../../pages/SearchJobs.jsx'))
 const AIAgent = lazy(() => import('../../pages/AIAgent.jsx'))
@@ -60,6 +61,7 @@ export default function AppRouter() {
         <Route path="/reset-password" element={<AuthPortal mode="reset" />} />
         <Route path="/job-detail" element={<JobDetail />} />
         <Route path="/job-detail/:id" element={<JobDetail />} />
+        <Route path="/companies/:id" element={<CompanyProfile />} />
         <Route path="/search-jobs" element={<SearchJobs />} />
         <Route path="/ai-agent" element={<AIAgent />} />
         <Route path="/blog" element={<Blog />} />

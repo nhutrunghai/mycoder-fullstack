@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 520" width="540" height="520">
+  <defs>
+    <linearGradient id="ribbon" x2="1" y2="1">
+      <stop stop-color="#9adfff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#9adfff" stop-opacity=".25"/>
+    </linearGradient>
+    <pattern id="dots" width="13" height="13" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.4" fill="#d3f2ff" opacity=".32"/>
+    </pattern>
+  </defs>
+  <path d="M540 41C453 99 460 176 389 233S228 288 180 371c-28 48-39 95-82 149h124c29-33 38-86 70-120 50-53 125-54 173-108 35-39 51-82 75-116Z" fill="url(#ribbon)"/>
+  <path d="M540 402c-84-27-116 52-192 73-47 13-98 3-141 45h333Z" fill="#b2e9ff" opacity=".11"/>
+  <g fill="none" stroke="#b4edff" stroke-width="1.25">
+    <path d="M540 34C451 94 451 175 380 232S219 287 171 370c-28 48-39 95-82 150" opacity=".36"/>
+    <path d="M540 59c-73 54-68 133-141 188s-157 61-202 139c-23 40-36 88-72 134" opacity=".28"/>
+    <path d="M540 87c-52 47-53 123-122 177s-152 63-193 138c-19 34-33 78-61 118" opacity=".23"/>
+    <path d="M540 117c-34 43-40 114-102 163s-142 68-181 139c-17 30-26 64-49 101" opacity=".3"/>
+    <path d="M540 384c-87-26-121 53-195 74-49 14-109 9-152 62" opacity=".32"/>
+    <path d="M540 426c-79-22-109 48-180 68-43 12-78 10-109 26" opacity=".22"/>
+  </g>
+  <path fill="url(#dots)" d="M426 45h114v80H426zm45 271h69v54h-69z"/>
+</svg>

@@ -4,6 +4,7 @@ import databaseService from '~/configs/database.config'
 import {
   JobLevel,
   JobModerationStatus,
+  JobPromotionSource,
   JobPromotionStatus,
   JobPromotionType,
   JobStatus,
@@ -13,15 +14,17 @@ import Job from '~/models/schema/client/jobs.schema'
 import jobIndexService from '~/services/chat/indexing/job-index.service'
 import publicJobSearchService from '~/services/chat/search/public-job-search.service'
 import { SearchPublicJobsParams } from '~/services/chat/search/job-search.type'
+import { buildHomeJobFilter, HomeJobFilters } from './home-job-filter'
 
-type GetLatestPublicJobsParams = {
+type GetLatestPublicJobsParams = HomeJobFilters & {
   page: number
   limit: number
 }
 
-type GetFeaturedPublicJobsParams = {
+type GetFeaturedPublicJobsParams = HomeJobFilters & {
   page: number
   limit: number
+  paid_only?: boolean
 }
 
 type PublicJobListItem = {
@@ -48,6 +51,7 @@ type PublicFeaturedJobListItem = PublicJobListItem & {
     priority: number
     starts_at: Date
     ends_at: Date
+    is_sponsored: boolean
   }
 }
 
@@ -148,7 +152,8 @@ class JobsService {
       status: JobStatus.OPEN,
       moderation_status: JobModerationStatus.ACTIVE,
       published_at: { $ne: null },
-      expired_at: { $gt: now }
+      expired_at: { $gt: now },
+      ...buildHomeJobFilter(params)
     }
 
     const [result] = await databaseService.jobs
@@ -254,7 +259,11 @@ class JobsService {
             type: JobPromotionType.HOMEPAGE_FEATURED,
             status: JobPromotionStatus.ACTIVE,
             starts_at: { $lte: now },
-            ends_at: { $gt: now }
+            ends_at: { $gt: now },
+            ...(params.paid_only ? {
+              source: JobPromotionSource.EMPLOYER_PURCHASE,
+              amount_paid: { $gt: 0 }
+            } : {})
           }
         },
         {
@@ -291,7 +300,8 @@ class JobsService {
             'job.status': JobStatus.OPEN,
             'job.moderation_status': JobModerationStatus.ACTIVE,
             'job.published_at': { $ne: null },
-            'job.expired_at': { $gt: now }
+            'job.expired_at': { $gt: now },
+            ...buildHomeJobFilter(params, 'job.')
           }
         },
         {
@@ -337,7 +347,13 @@ class JobsService {
                     type: '$type',
                     priority: '$priority',
                     starts_at: '$starts_at',
-                    ends_at: '$ends_at'
+                    ends_at: '$ends_at',
+                    is_sponsored: {
+                      $and: [
+                        { $eq: ['$source', JobPromotionSource.EMPLOYER_PURCHASE] },
+                        { $gt: ['$amount_paid', 0] }
+                      ]
+                    }
                   },
                   company: {
                     _id: '$company._id',

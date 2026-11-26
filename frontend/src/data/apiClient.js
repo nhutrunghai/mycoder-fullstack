@@ -262,6 +262,8 @@ function normalizePublicJob(job) {
     backendId,
     applyId: backendId,
     title: repairText(job.title),
+    companyId: normalizeObjectId(company._id || job.company_id),
+    isSponsored: job.promotion?.is_sponsored === true,
     company: repairText(company.company_name || job.company_name || job.company || '\u0110ang c\u1eadp nh\u1eadt'),
     avatar: company.logo || job.logo || job.avatar || 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=96&h=96&fit=crop',
     salary: formatSalary(job.salary),
@@ -271,6 +273,7 @@ function normalizePublicJob(job) {
     publishedAt: job.published_at,
     appliedAt: job.my_application?.applied_at || job.applied_at || '',
     updatedAt: job.my_application?.updated_at || job.updated_at || '',
+    categoryIds: Array.isArray(job.category_ids) ? job.category_ids.map(String) : [],
     skills: Array.isArray(job.skills) ? job.skills.map(repairText) : [],
     requirements: requirements[0] || responsibilities[0] || '\u0110ang c\u1eadp nh\u1eadt y\u00eau c\u1ea7u',
     deadline: formatDate(job.expired_at),
@@ -307,6 +310,7 @@ function normalizeJobDetail(job, company, myApplication) {
     backendId,
     applyId: backendId,
     title: repairText(job.title),
+    companyId: normalizeObjectId(company?._id || job.company_id),
     company: repairText(company?.company_name || '\u0110ang c\u1eadp nh\u1eadt'),
     avatar: company?.logo || job.logo || '',
     salary: formatSalary(job.salary),
@@ -443,9 +447,10 @@ export async function loadHomeMeta() {
         .sort((a, b) => Number(a?.sort_order || 0) - Number(b?.sort_order || 0))
         .map((item) => ({
           id: item._id || item.id || item.slug || item.name,
+          parentId: normalizeObjectId(item.parent_id),
           name: item.name,
           slug: item.slug,
-          count: item.job_count || item.jobs_count || item.count || null,
+          count: item.job_count ?? item.jobs_count ?? item.count ?? null,
         })),
     }
   } catch {
@@ -492,16 +497,25 @@ function getPublicJobsFromPayload(payload) {
   return items.map((item) => normalizePublicJob(item))
 }
 
-export async function loadFeaturedJobs({ page = 1, limit = 8 } = {}) {
-  const payload = await requestJson(`/jobs/featured?page=${page}&limit=${limit}`)
+function homeJobQueryParams({ page, limit, filters = {}, paidOnly }) {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit) })
+  for (const key of ['location', 'job_type', 'level', 'category_id', 'salary_band']) {
+    if (filters[key]) params.set(key, filters[key])
+  }
+  if (paidOnly) params.set('paid_only', 'true')
+  return params.toString()
+}
+
+export async function loadFeaturedJobs({ page = 1, limit = 8, filters, paidOnly = false } = {}) {
+  const payload = await requestJson(`/jobs/featured?${homeJobQueryParams({ page, limit, filters, paidOnly })}`)
   return {
     jobs: getPublicJobsFromPayload(payload),
     pagination: payload?.data?.pagination || null,
   }
 }
 
-export async function loadLatestJobs({ page = 1, limit = 8 } = {}) {
-  const payload = await requestJson(`/jobs/latest?page=${page}&limit=${limit}`)
+export async function loadLatestJobs({ page = 1, limit = 8, filters } = {}) {
+  const payload = await requestJson(`/jobs/latest?${homeJobQueryParams({ page, limit, filters })}`)
   return {
     jobs: getPublicJobsFromPayload(payload),
     pagination: payload?.data?.pagination || null,
@@ -557,6 +571,52 @@ export async function loadJobDetail(id) {
   const job = payload?.data?.job || payload?.data
   if (!job) throw new Error('Không tìm thấy công việc.')
   return normalizeJobDetail(job, payload?.data?.company || job.company, payload?.data?.my_application)
+}
+
+export async function loadCompanyShowcase() {
+  const payload = await requestJson('/companies/showcase')
+  return (payload?.data || []).map(({ company, total_jobs, jobs }) => ({
+    id: normalizeObjectId(company._id),
+    name: repairText(company.company_name),
+    logo: company.logo || '',
+    address: repairText(company.address || ''),
+    totalJobs: total_jobs,
+    jobs: (jobs || []).map((job) => normalizePublicJob({ ...job, company })),
+  }))
+}
+
+export async function loadPublicCompany(id, { page = 1, q = '', location = '', categoryId = '' } = {}) {
+  const params = new URLSearchParams({ page: String(page), limit: '8' })
+  if (q) params.set('q', q)
+  if (location) params.set('location', location)
+  if (categoryId) params.set('category_id', categoryId)
+  const payload = await requestJson(`/companies/${encodeURIComponent(id)}?${params}`)
+  const data = payload?.data
+  if (!data?.company) throw new Error('Không tìm thấy công ty.')
+  return {
+    company: {
+      id: normalizeObjectId(data.company._id),
+      name: repairText(data.company.company_name),
+      logo: data.company.logo || '',
+      website: data.company.website || '',
+      address: repairText(data.company.address || ''),
+      description: repairText(data.company.description || ''),
+      verified: data.company.verified === true,
+    },
+    jobs: (data.jobs || []).map((job) => ({
+      ...normalizePublicJob({ ...job, company: data.company }),
+      isPromoted: job.promotion?.is_active === true,
+    })),
+    totalJobs: data.total_jobs ?? data.pagination?.total ?? 0,
+    locations: data.locations || [],
+    categories: (data.categories || []).map((category) => ({
+      id: String(category.id || category._id || ''),
+      name: repairText(category.name || ''),
+      slug: category.slug || '',
+    })).filter((category) => category.id && category.name),
+    filters: { q, location, categoryId },
+    pagination: data.pagination,
+  }
 }
 
 export async function loadOtherJobDetails(currentId) {

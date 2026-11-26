@@ -28,7 +28,7 @@ export default function PublicHeader({
             <span className="material-symbols-outlined mr-1 text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>code</span>
             MYCODER
           </Link>
-          <div className="hidden items-center gap-4 text-[13.5px] font-medium text-slate-600 lg:flex">
+          <div className="public-nav-links hidden items-center gap-4 text-[13.5px] font-medium text-slate-600 lg:flex">
             {PUBLIC_NAV_ITEMS.map((item) => (
               item.path === '/search-jobs' ? (
                 <JobCategoryNavItem key={item.path} item={item} active={activeNav === item.path} />
@@ -38,7 +38,7 @@ export default function PublicHeader({
                   className={`nav-link-animate flex items-center gap-1.5 ${activeNav === item.path ? 'font-semibold text-[#2b59ff]' : ''}`}
                   to={item.path}
                 >
-                  <span className="material-symbols-outlined text-[17px]">{item.icon}</span>
+                  <span className="material-symbols-outlined text-[17px]" aria-hidden="true">{item.icon}</span>
                   {item.label}
                 </Link>
               )
@@ -82,7 +82,7 @@ export default function PublicHeader({
                 : 'bg-slate-50 text-slate-600 hover:bg-blue-50 hover:text-blue-700'
             }`}
           >
-            <span className="material-symbols-outlined text-[18px]">{item.icon}</span>
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">{item.icon}</span>
             {item.label}
           </Link>
         ))}

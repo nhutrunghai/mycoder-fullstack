@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import JobHoverPreview from '../components/JobHoverPreview.jsx'
+import JobPromotionBadge from '../components/home/JobPromotionBadge.jsx'
+import useActiveHomePromotions from '../components/home/useActiveHomePromotions.js'
 import PublicHeader from '../components/layout/PublicHeader.jsx'
 import PublicFooter from '../components/layout/PublicFooter.jsx'
 import UserAvatar from '../components/UserAvatar.jsx'
@@ -14,6 +16,8 @@ const locationOptions = [
   { label: 'Hồ Chí Minh', value: 'Ho Chi Minh' },
   { label: 'Hà Nội', value: 'Ha Noi' },
   { label: 'Đà Nẵng', value: 'Da Nang' },
+  { label: 'Hải Phòng', value: 'Hai Phong' },
+  { label: 'Cần Thơ', value: 'Can Tho' },
   { label: 'Remote', value: 'Remote' },
 ]
 const jobTypeOptions = [
@@ -38,6 +42,7 @@ const suggestedKeywords = ['tester tieng nhat', 'tester intern', 'manual tester'
 export default function SearchJobs() {
   const navigate = useNavigate()
   const session = useCurrentUser()
+  const { data: promotions } = useActiveHomePromotions()
   const { isAuthenticated } = session
   const favoriteIds = useFavoriteStore((state) => state.favoriteIds)
   const toggleFavoriteInStore = useFavoriteStore((state) => state.toggle)
@@ -308,7 +313,8 @@ export default function SearchJobs() {
             )}
 
             {!isSearching && !searchError && filteredJobs.map((job, index) => (
-              <article key={job.id} className="search-card-enter soft-radius group border border-slate-100 bg-white p-5 shadow-sm" style={{ animationDelay: `${170 + index * 60}ms` }}>
+              <article key={job.id} className="relative search-card-enter soft-radius group border border-slate-100 bg-white p-5 shadow-sm" style={{ animationDelay: `${170 + index * 60}ms` }}>
+                <JobPromotionBadge isPromoted={promotions?.ids.has(job.id)} />
                 <div className="mb-4 flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <UserAvatar src={job.avatar} name={job.company} className="h-10 w-10 border border-slate-50" textClassName="text-xs" />
@@ -323,7 +329,7 @@ export default function SearchJobs() {
                   <button
                     type="button"
                     onClick={() => toggleFavorite(job.id)}
-                    className={`${favoriteIds.has(job.id) ? 'text-red-500' : 'text-slate-300'} transition hover:text-red-500`}
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-red-500 transition hover:bg-rose-50 hover:text-red-600"
                     aria-label="Lưu việc"
                   >
                     <span className="material-symbols-outlined" style={{ fontVariationSettings: favoriteIds.has(job.id) ? "'FILL' 1" : "'FILL' 0" }}>

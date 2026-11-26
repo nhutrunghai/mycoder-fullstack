@@ -2,6 +2,7 @@ import { Router } from 'express'
 import authRouter from './auth.router.js'
 import chatRouter from './chat.router.js'
 import companyRouter from './company.router.js'
+import publicCompanyRouter from './public-company.router.js'
 import jobsRouter from './jobs.router.js'
 import jobCategoryRouter from './job-category.router.js'
 import userRouter from './user.router.js'
@@ -13,6 +14,7 @@ clientRouter.use('/auth', authRouter)
 clientRouter.use('/chat', chatRouter)
 clientRouter.use('/jobs', jobsRouter)
 clientRouter.use('/job-categories', jobCategoryRouter)
+clientRouter.use('/companies', publicCompanyRouter)
 clientRouter.use('/user', userRouter)
 clientRouter.use('/wallet', walletRouter)
 clientRouter.use('/company', isAuthorized, isVerified, companyRouter)

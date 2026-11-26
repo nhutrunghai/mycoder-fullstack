@@ -294,20 +294,21 @@ function AuthPortal({ mode }) {
         result = await login({ email, password }, { remember })
       }
 
-      setToast({ type: 'success', message: result.message })
-
       if (isReset) {
+        setToast({ type: 'success', message: result.message })
         setTimeout(() => navigate('/login', { replace: true }), 700)
         return
       }
 
       if (!isForgot) {
-        await refreshSession({ force: true })
+        const profile = await refreshSession({ force: true })
+        if (isLogin && !profile) throw new Error('Đã xác thực nhưng chưa tải được tài khoản. Vui lòng thử đăng nhập lại.')
         const stateFrom = location.state?.from
         const defaultRedirect = '/'
         const redirectTo = searchParams.get('redirect') || (stateFrom ? `${stateFrom.pathname || ''}${stateFrom.search || ''}` : defaultRedirect) || defaultRedirect
         setTimeout(() => navigate(redirectTo, { replace: true }), 450)
       }
+      setToast({ type: 'success', message: result.message })
     } catch (error) {
       const fallbackMessage = isForgot
         ? 'Không thể gửi email đặt lại mật khẩu.'
