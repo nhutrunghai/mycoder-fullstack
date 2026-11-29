@@ -575,12 +575,13 @@ export async function loadJobDetail(id) {
 
 export async function loadCompanyShowcase() {
   const payload = await requestJson('/companies/showcase')
-  return (payload?.data || []).map(({ company, total_jobs, jobs }) => ({
+  return (payload?.data || []).map(({ company, total_jobs, category_ids = [], jobs }) => ({
     id: normalizeObjectId(company._id),
     name: repairText(company.company_name),
     logo: company.logo || '',
     address: repairText(company.address || ''),
     totalJobs: total_jobs,
+    categoryIds: [...new Set(category_ids.flat().filter(Boolean).map(String))],
     jobs: (jobs || []).map((job) => normalizePublicJob({ ...job, company })),
   }))
 }

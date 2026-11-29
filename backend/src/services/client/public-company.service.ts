@@ -14,7 +14,14 @@ class PublicCompanyService {
     }
     return databaseService.jobs.aggregate([
       { $match: publicJobs },
-      { $group: { _id: '$company_id', total_jobs: { $sum: 1 } } },
+      // Include every open-job category so the homepage filters cover the full company listing.
+      {
+        $group: {
+          _id: '$company_id',
+          total_jobs: { $sum: 1 },
+          category_ids: { $addToSet: '$category_ids' }
+        }
+      },
       {
         $lookup: {
           from: databaseService.companies.collectionName,
@@ -44,7 +51,7 @@ class PublicCompanyService {
           as: 'jobs'
         }
       },
-      { $project: { _id: 0, company: 1, total_jobs: 1, jobs: 1 } }
+      { $project: { _id: 0, company: 1, total_jobs: 1, category_ids: 1, jobs: 1 } }
     ]).toArray()
   }
 

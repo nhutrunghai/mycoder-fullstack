@@ -423,7 +423,7 @@ export default function App() {
 
         <HomeSponsoredJobs />
         <HomeCategoryShowcase categories={showcaseCategories} />
-        <HomeCompaniesShowcase />
+        <HomeCompaniesShowcase categories={showcaseCategories} />
       </main>
       <FloatingQuickActions isAuthenticated={session.isAuthenticated} />
       {favoriteError && (

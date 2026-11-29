@@ -62,11 +62,13 @@ describe('public company profile', () => {
     })
     expect(pipeline[0].$match.published_at.$lte).toEqual(pipeline[0].$match.expired_at.$gt)
     expect(pipeline[1].$group.total_jobs).toEqual({ $sum: 1 })
+    expect(pipeline[1].$group.category_ids).toEqual({ $addToSet: '$category_ids' })
     expect(pipeline[2].$lookup.pipeline[0]).toEqual({ $match: { verified: true } })
     expect(pipeline[4]).toEqual({ $sort: { total_jobs: -1, _id: 1 } })
     expect(pipeline[5]).toEqual({ $limit: 6 })
     expect(pipeline[6].$lookup.pipeline[0]).toEqual({ $match: pipeline[0].$match })
     expect(pipeline[6].$lookup.pipeline[2]).toEqual({ $limit: 4 })
+    expect(pipeline.at(-1).$project.category_ids).toBe(1)
   })
 
   it('does not expose missing or unverified company profiles', async () => {
