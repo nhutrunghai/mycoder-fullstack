@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useFavoriteStore } from '../../stores/useFavoriteStore.js'
+import './floating-quick-actions.css'
 
 function Icon({ children }) {
   return <span className="material-symbols-outlined" aria-hidden="true">{children}</span>

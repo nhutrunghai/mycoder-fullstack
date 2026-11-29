@@ -1,0 +1,11 @@
+.job-pagination { display: flex; align-items: center; justify-content: center; gap: 10px; width: fit-content; margin: 22px auto 0; }
+.job-pagination button { display: grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; border: 1px solid #2b59ff; border-radius: 50%; color: #2b59ff; }
+.job-pagination button .material-symbols-outlined { font-size: 22px; }
+.job-pagination button:hover:not([aria-disabled='true']) { background: #eaf0ff; }
+.job-pagination button:focus-visible { outline: 2px solid #2b59ff; outline-offset: 3px; }
+.job-pagination button[aria-disabled='true'] { border-color: #dce2e6; color: #a5adb6; cursor: default; }
+.job-pagination-count { min-width: 88px; text-align: center; color: #59636d; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.job-pagination-count strong { color: #2b59ff; font-weight: 700; }
+@media (pointer: coarse) {
+  .job-pagination button { width: 44px; height: 44px; flex-basis: 44px; }
+}

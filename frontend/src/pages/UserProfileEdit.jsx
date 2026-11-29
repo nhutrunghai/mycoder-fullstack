@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Toast from '../components/Toast.jsx'
 import UserAvatar from '../components/UserAvatar.jsx'
+import UserAccountLayout from '../components/layout/UserAccountLayout.jsx'
 import { getMyProfileDetail, updateMyAvatar, updateMyProfile } from '../api/userService.js'
 
 function toSkillText(skills) {
@@ -99,9 +100,9 @@ export default function UserProfileEdit() {
   }
 
   return (
-    <div className="bg-[#f6f8fb] text-on-surface">
+    <UserAccountLayout activeAccountPath="/user/profile/edit">
       <Toast toast={toast} onClose={() => setToast(null)} />
-      <main className="min-h-screen px-6 py-8 xl:px-10 2xl:px-14">
+      <main className="mx-auto max-w-[1180px] px-4 py-7 sm:px-5 lg:px-6">
         <header className="mb-6 flex items-center gap-2">
           <Link to="/" className="rounded-md p-1.5 text-slate-600 transition hover:bg-slate-100">
             <span className="material-symbols-outlined !text-[20px]">arrow_back</span>
@@ -194,6 +195,6 @@ export default function UserProfileEdit() {
           </aside>
         </div>
       </main>
-    </div>
+    </UserAccountLayout>
   )
 }

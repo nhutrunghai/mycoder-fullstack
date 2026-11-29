@@ -1,8 +1,10 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import RequireAuth from '../../components/RequireAuth.jsx'
 import RequireEmployerCompany from '../../components/RequireEmployerCompany.jsx'
 import PageLoader from '../../components/feedback/PageLoader.jsx'
+import FloatingQuickActions from '../../components/home/FloatingQuickActions.jsx'
+import useCurrentUser from '../../hooks/useCurrentUser.js'
 
 const Home = lazy(() => import('../../App.jsx'))
 const Dashboard = lazy(() => import('../../pages/Dashboard.jsx'))
@@ -49,10 +51,36 @@ const AdminAuditLogs = lazy(() => import('../../pages/admin/AdminAuditLogs.jsx')
 const protectedPage = (element) => <RequireAuth>{element}</RequireAuth>
 const employerPage = (element) => <RequireAuth><RequireEmployerCompany>{element}</RequireEmployerCompany></RequireAuth>
 
+const QUICK_ACTION_PUBLIC_PATHS = new Set([
+  '/',
+  '/search-jobs',
+  '/job-detail',
+  '/blog',
+  '/tools',
+  '/favorites',
+])
+
+function isQuickActionPublicRoute(pathname) {
+  return QUICK_ACTION_PUBLIC_PATHS.has(pathname)
+    || pathname.startsWith('/job-detail/')
+    || pathname.startsWith('/companies/')
+}
+
+function GlobalFloatingQuickActions() {
+  const { pathname } = useLocation()
+  const session = useCurrentUser()
+  const normalizedPathname = pathname.replace(/\/+$/, '') || '/'
+
+  if (!isQuickActionPublicRoute(normalizedPathname)) return null
+
+  return <FloatingQuickActions isAuthenticated={session.isAuthenticated} />
+}
+
 export default function AppRouter() {
   return (
-    <Suspense fallback={<PageLoader />}>
-      <Routes>
+    <>
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<AuthPortal mode="login" />} />
         <Route path="/register" element={<AuthPortal mode="register" />} />
@@ -103,7 +131,9 @@ export default function AppRouter() {
         <Route path="/admin/audit-logs" element={<AdminAuditLogs />} />
 
         <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </Suspense>
+        </Routes>
+      </Suspense>
+      <GlobalFloatingQuickActions />
+    </>
   )
 }

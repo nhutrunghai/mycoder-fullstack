@@ -1,48 +1,41 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import useEmblaCarousel from 'embla-carousel-react'
-import developerPhoto from '../../assets/home-developer.webp'
-import mobileDeveloperPhoto from '../../assets/home-developer-mobile.webp'
-import codePhoto from '../../assets/home-slide-code.webp'
-import mobileCodePhoto from '../../assets/home-slide-code-mobile.webp'
-import teamPhoto from '../../assets/home-slide-team.webp'
-import mobileTeamPhoto from '../../assets/home-slide-team-mobile.webp'
 
 const SLIDES = [
   {
-    id: 'careers',
-    image: developerPhoto,
-    mobileImage: mobileDeveloperPhoto,
-    title: ['Công việc mới,', 'đúng chuyên môn.'],
-    description: 'Cơ hội cho developer tại MYCODER.',
+    id: 1,
+    title: 'Việc IT đúng với bạn. Bước tiếp cùng MYCODER.',
     action: 'Khám phá việc làm',
     to: '/search-jobs',
   },
   {
-    id: 'code',
-    image: codePhoto,
-    mobileImage: mobileCodePhoto,
-    title: ['Backend Developer.', 'Bước tiến tiếp theo.'],
-    description: 'Tìm công việc phù hợp với kỹ năng của bạn.',
-    action: 'Tìm việc Backend',
-    to: '/search-jobs?q=Backend',
+    id: 3,
+    title: 'Bên trong công ty công nghệ. Tìm hiểu công ty và những vị trí đang tuyển trên MYCODER.',
+    action: 'Khám phá doanh nghiệp nổi bật',
+    to: '#home-companies-title',
   },
   {
-    id: 'team',
-    image: teamPhoto,
-    mobileImage: mobileTeamPhoto,
-    title: ['Việc IT cho Fresher.', 'Bắt đầu từ đây.'],
-    description: 'Khám phá cơ hội dành cho Fresher.',
-    action: 'Xem việc Fresher',
-    to: '/search-jobs?level=fresher',
+    id: 2,
+    title: 'Chat cùng MYCODER. Tìm việc đúng mình.',
+    action: 'Trò chuyện ngay',
+    to: '/ai-agent',
+  },
+  {
+    id: 4,
+    title: 'Công nghệ có nhiều hướng. Bạn có lối đi riêng.',
+    action: 'Khám phá ngành nghề IT',
+    to: '#home-category-showcase-title',
+  },
+  {
+    id: 5,
+    title: 'Ý tưởng của một người. Sản phẩm của cả đội.',
+    action: 'Đọc bài viết về công nghệ và nghề nghiệp',
+    to: '/blog',
   },
 ]
 const INTERVAL_MS = 6000
 const CAROUSEL_OPTIONS = { loop: true, duration: 24, align: 'start' }
-
-function Icon({ children }) {
-  return <span className="material-symbols-outlined" aria-hidden="true">{children}</span>
-}
 
 export default function HomeBanner() {
   const rootRef = useRef(null)
@@ -124,54 +117,63 @@ export default function HomeBanner() {
               aria-hidden={position !== index}
               inert={position !== index}
             >
-              <div className="home-banner-media" aria-hidden="true">
-                <picture>
-                  <source media="(max-width: 640px)" srcSet={item.mobileImage} />
-                  <img
-                    src={item.image}
-                    alt=""
-                    width={position ? 1280 : 1600}
-                    height={position ? 680 : 1068}
-                    fetchPriority={position ? 'low' : 'high'}
-                    decoding="async"
-                    draggable="false"
-                  />
-                </picture>
-              </div>
-              <div className="home-banner-copy">
-                <p className="home-banner-brand">MYCODER <span>/ Careers</span></p>
-                <h2>{item.title.map((line) => <span key={line}>{line}</span>)}</h2>
-                <p className="home-banner-description">{item.description}</p>
+              <img
+                src={`/images/home-banners/banner-${item.id}.jpg`}
+                alt={item.title}
+                width={2000}
+                height={720}
+                fetchPriority={position ? 'low' : 'high'}
+                decoding="async"
+                draggable="false"
+              />
+              {item.to.startsWith('#') ? (
+                <a
+                  href={item.to}
+                  className="home-banner-hitarea"
+                  aria-label={item.action}
+                  draggable="false"
+                />
+              ) : (
                 <Link
                   to={item.to}
-                  className="home-banner-link"
+                  className="home-banner-hitarea"
+                  aria-label={item.action}
                   draggable="false"
-                  onPointerEnter={(event) => setIsOverLink(event.pointerType === 'mouse')}
-                  onPointerLeave={() => setIsOverLink(false)}
-                >{item.action} <Icon>arrow_forward</Icon></Link>
-              </div>
+                />
+              )}
             </div>
           ))}
         </div>
       </div>
-      <span className="home-banner-status" aria-live={isRotating ? 'off' : 'polite'} aria-atomic="true">Slide {index + 1} trên {SLIDES.length}: {slide.title.join(' ')}</span>
+      <span className="home-banner-status" aria-live={isRotating ? 'off' : 'polite'} aria-atomic="true">Slide {index + 1} trên {SLIDES.length}: {slide.title}</span>
       <div className="home-banner-controls">
+        <button
+          type="button"
+          className="home-banner-arrow home-banner-arrow-prev"
+          aria-label="Banner trước"
+          onClick={() => carousel?.scrollPrev(isReducedMotion)}
+          onPointerEnter={(event) => setIsOverLink(event.pointerType === 'mouse')}
+          onPointerLeave={() => setIsOverLink(false)}
+        ><span className="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
         <div className="home-banner-dots" aria-label="Chọn slide">
           {SLIDES.map((item, position) => (
             <button
               key={item.id}
               type="button"
-              aria-label={`Slide ${position + 1}: ${item.title.join(' ')}`}
+              aria-label={`Slide ${position + 1}: ${item.title}`}
               aria-current={position === index ? 'true' : undefined}
               onClick={() => carousel?.scrollTo(position, isReducedMotion)}
             ><span /></button>
           ))}
         </div>
-        <div className="home-banner-arrows">
-          <span className="home-banner-count" aria-hidden="true">{index + 1} / {SLIDES.length}</span>
-          <button type="button" onClick={() => carousel?.scrollPrev(isReducedMotion)} aria-label="Slide trước" title="Slide trước"><Icon>chevron_left</Icon></button>
-          <button type="button" onClick={() => carousel?.scrollNext(isReducedMotion)} aria-label="Slide tiếp theo" title="Slide tiếp theo"><Icon>chevron_right</Icon></button>
-        </div>
+        <button
+          type="button"
+          className="home-banner-arrow home-banner-arrow-next"
+          aria-label="Banner tiếp theo"
+          onClick={() => carousel?.scrollNext(isReducedMotion)}
+          onPointerEnter={(event) => setIsOverLink(event.pointerType === 'mouse')}
+          onPointerLeave={() => setIsOverLink(false)}
+        ><span className="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
       </div>
     </section>
   )

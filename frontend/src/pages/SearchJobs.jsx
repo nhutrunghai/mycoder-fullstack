@@ -1,35 +1,22 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import JobHoverPreview from '../components/JobHoverPreview.jsx'
-import JobPromotionBadge from '../components/home/JobPromotionBadge.jsx'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import JobPagination from '../components/JobPagination.jsx'
+import PublicJobListCard from '../components/PublicJobListCard.jsx'
 import useActiveHomePromotions from '../components/home/useActiveHomePromotions.js'
 import PublicHeader from '../components/layout/PublicHeader.jsx'
 import PublicFooter from '../components/layout/PublicFooter.jsx'
-import UserAvatar from '../components/UserAvatar.jsx'
+import PublicJobSearchBand from '../components/PublicJobSearchBand.jsx'
+import PublicJobSearch from '../components/PublicJobSearch.jsx'
+import { jobSearchTypes, useJobSearchCategories } from '../components/jobSearchOptions.js'
 import useCurrentUser from '../hooks/useCurrentUser.js'
 import { useFavoriteStore } from '../stores/useFavoriteStore.js'
 import { searchPublicJobs } from '../data/apiClient.js'
 import { queryKeys } from '../lib/queryKeys.js'
-const locationOptions = [
-  { label: 'Tất cả địa điểm', value: '' },
-  { label: 'Hồ Chí Minh', value: 'Ho Chi Minh' },
-  { label: 'Hà Nội', value: 'Ha Noi' },
-  { label: 'Đà Nẵng', value: 'Da Nang' },
-  { label: 'Hải Phòng', value: 'Hai Phong' },
-  { label: 'Cần Thơ', value: 'Can Tho' },
-  { label: 'Remote', value: 'Remote' },
-]
-const jobTypeOptions = [
-  { label: 'Tất cả hình thức', value: '' },
-  { label: 'Toàn thời gian', value: 'full-time' },
-  { label: 'Bán thời gian', value: 'part-time' },
-  { label: 'Thực tập', value: 'internship' },
-  { label: 'Hợp đồng', value: 'contract' },
-  { label: 'Từ xa', value: 'remote' },
-]
+import './search-jobs.css'
+
 const levelOptions = [
-  { label: 'Tất cả cấp bậc', value: '' },
+  { label: 'Tất cả', value: '' },
   { label: 'Intern', value: 'intern' },
   { label: 'Fresher', value: 'fresher' },
   { label: 'Junior', value: 'junior' },
@@ -38,365 +25,294 @@ const levelOptions = [
   { label: 'Lead', value: 'lead' },
   { label: 'Manager', value: 'manager' },
 ]
-const suggestedKeywords = ['tester tieng nhat', 'tester intern', 'manual tester', 'automation tester', 'fresher tester']
+
+const salaryOptions = [
+  { label: 'Tất cả mức lương', value: '' },
+  { label: 'Dưới 15 triệu', value: 'under-15' },
+  { label: '15 - 25 triệu', value: '15-to-25' },
+  { label: 'Từ 25 triệu', value: '25-plus' },
+  { label: 'Thương lượng', value: 'negotiable' },
+]
+
+const postedTimeOptions = [
+  { label: 'Tất cả', value: '' },
+  { label: '24 giờ qua', value: '1' },
+  { label: '3 ngày qua', value: '3' },
+  { label: '7 ngày qua', value: '7' },
+  { label: '14 ngày qua', value: '14' },
+  { label: '30 ngày qua', value: '30' },
+]
+
+const VISIBLE_CATEGORIES = 6
+const suggestedKeywords = ['frontend developer', 'backend developer', 'manual tester', 'devops engineer', 'business analyst']
+
+function FilterRadioGroup({ label, name, value, options, onChange, compact = false, children }) {
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-2 text-sm font-bold text-slate-800">{label}</legend>
+      <div className={compact ? 'grid grid-cols-2 gap-x-3' : 'grid'}>
+        {options.map((option) => (
+          <label key={option.value} className="flex min-h-8 cursor-pointer items-center gap-2.5 py-1 text-sm text-slate-700 hover:text-blue-700 has-[:checked]:font-semibold has-[:checked]:text-blue-800">
+            <input type="radio" name={name} value={option.value} checked={value === option.value} onChange={() => onChange(option.value)} className="h-4 w-4 shrink-0 border-slate-400 text-blue-700 focus:ring-blue-600" />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+      {children}
+    </fieldset>
+  )
+}
+
+function ResultsSearch({ initialKeyword, queryIdentity, ...props }) {
+  const [draft, setDraft] = useState({ queryIdentity, keyword: initialKeyword })
+  if (draft.queryIdentity !== queryIdentity) {
+    setDraft({ queryIdentity, keyword: initialKeyword })
+  }
+  return <PublicJobSearch
+    keyword={draft.keyword}
+    onKeywordChange={(keyword) => setDraft({ queryIdentity, keyword })}
+    {...props}
+  />
+}
+
 export default function SearchJobs() {
   const navigate = useNavigate()
   const session = useCurrentUser()
   const { data: promotions } = useActiveHomePromotions()
-  const { isAuthenticated } = session
   const favoriteIds = useFavoriteStore((state) => state.favoriteIds)
   const toggleFavoriteInStore = useFavoriteStore((state) => state.toggle)
   const [searchParams, setSearchParams] = useSearchParams()
-  const [keyword, setKeyword] = useState(searchParams.get('q') || '')
-  const [location, setLocation] = useState(searchParams.get('location') || '')
-  const [jobType, setJobType] = useState(searchParams.get('job_type') || '')
-  const [level, setLevel] = useState(searchParams.get('level') || '')
+  const [showAllCategories, setShowAllCategories] = useState(false)
+  const [filtersExpanded, setFiltersExpanded] = useState(false)
+
   const searchFilters = useMemo(() => ({
     q: String(searchParams.get('q') || '').trim(),
     location: String(searchParams.get('location') || '').trim(),
     job_type: String(searchParams.get('job_type') || '').trim(),
     level: String(searchParams.get('level') || '').trim(),
     category_id: String(searchParams.get('category_id') || '').trim(),
+    salary_band: String(searchParams.get('salary_band') || '').trim(),
+    posted_within_days: String(searchParams.get('posted_within_days') || '').trim(),
+    search_in: ['title', 'company', 'both'].includes(searchParams.get('search_in')) ? searchParams.get('search_in') : 'title',
+    sort_by: ['relevance', 'published_at', 'updated_at', 'salary_desc', 'urgent'].includes(searchParams.get('sort_by'))
+      ? searchParams.get('sort_by')
+      : 'relevance',
     page: Number(searchParams.get('page') || 1),
     limit: 10,
   }), [searchParams])
-  const {
-    data: searchResult,
-    isPending,
-    isFetching,
-    error: searchQueryError,
-  } = useQuery({
+
+  const categoryOptions = useJobSearchCategories()
+
+  const { data: searchResult, isPending, isFetching, error: searchQueryError, refetch } = useQuery({
     queryKey: queryKeys.jobs.search(searchFilters),
     queryFn: () => searchPublicJobs(searchFilters),
   })
+
   const filteredJobs = searchResult?.jobs || []
   const pagination = searchResult?.pagination || null
   const isSearching = isPending || isFetching
   const searchError = searchQueryError?.message || ''
-
-  useEffect(() => {
-    setKeyword(searchFilters.q)
-    setLocation(searchFilters.location)
-    setJobType(searchFilters.job_type)
-    setLevel(searchFilters.level)
-  }, [searchFilters])
   const page = Number(pagination?.page || searchParams.get('page') || 1)
   const limit = Number(pagination?.limit || 10)
   const totalResults = Number(pagination?.total ?? filteredJobs.length)
   const totalPages = Math.max(1, Number(pagination?.total_pages || Math.ceil(totalResults / limit) || 1))
-
-  const submitSearch = () => {
-    const next = {}
-    if (keyword.trim()) next.q = keyword.trim()
-    if (location) next.location = location
-    if (jobType) next.job_type = jobType
-    if (level) next.level = level
-    const currentCategoryId = searchParams.get('category_id')
-    const currentCategoryName = searchParams.get('category_name')
-    if (currentCategoryId) next.category_id = currentCategoryId
-    if (currentCategoryName) next.category_name = currentCategoryName
-    next.page = '1'
-    setSearchParams(next)
-  }
+  const categoryName = searchFilters.category_id
+    ? searchParams.get('category_name') || categoryOptions.find((option) => option.value === searchFilters.category_id)?.label || ''
+    : ''
+  const initialKeyword = searchFilters.q || categoryName
+  const visibleCategories = showAllCategories ? categoryOptions : categoryOptions.filter(
+    (option, index) => index < VISIBLE_CATEGORIES || option.value === searchFilters.category_id,
+  )
 
   const updateSearchParams = (changes) => {
     const next = Object.fromEntries(searchParams.entries())
     Object.entries(changes).forEach(([key, value]) => {
-      if (value) next[key] = value
+      if (value) next[key] = String(value)
       else delete next[key]
     })
     next.page = '1'
     setSearchParams(next)
   }
 
+  const submitSearch = (value) => {
+    const keyword = value.trim()
+    if (keyword === initialKeyword) {
+      if (page !== 1) updateSearchParams({})
+      else if (!isFetching) void refetch()
+      return
+    }
+    updateSearchParams({ q: keyword, category_id: '', category_name: '' })
+  }
+  const selectCategory = (categoryId) => {
+    const category = categoryOptions.find((item) => item.value === categoryId)
+    updateSearchParams({
+      category_id: categoryId,
+      category_name: categoryId ? category?.label || '' : '',
+      ...(categoryId ? { q: '' } : {}),
+    })
+  }
+  const resetFilters = () => {
+    setSearchParams({ page: '1' })
+  }
   const goToPage = (nextPage) => {
     const boundedPage = Math.min(Math.max(1, nextPage), totalPages)
     const next = Object.fromEntries(searchParams.entries())
     next.page = String(boundedPage)
     setSearchParams(next)
   }
-
   const toggleFavorite = (jobId) => {
-    if (!isAuthenticated) {
+    if (!session.isAuthenticated) {
       navigate('/login', { state: { from: { pathname: '/search-jobs', search: `?${searchParams.toString()}` } } })
       return
     }
-
-    void toggleFavoriteInStore(jobId).catch((error) => {
-      console.error('Failed to update favorite job', error)
-    })
+    void toggleFavoriteInStore(jobId).catch((error) => console.error('Failed to update favorite job', error))
   }
 
+  const hasFilters = ['q', 'category_id', 'location', 'job_type', 'level', 'salary_band', 'posted_within_days']
+    .some((key) => Boolean(searchFilters[key])) ||
+    searchFilters.search_in !== 'title' ||
+    searchFilters.sort_by !== 'relevance'
+
   return (
-    <div className="min-h-screen bg-[#f2f5fa] text-on-surface">
+    <div className="min-h-screen bg-[#f5f7fb] text-slate-900">
       <PublicHeader session={session} activeNav="/search-jobs" containerClassName="max-w-[1180px] px-4 sm:px-5" />
 
-      <section className="search-hero-enter bg-gradient-to-r from-[#1d4ed8] via-[#2563eb] to-[#0ea5e9] py-4 shadow-sm sm:py-5">
-        <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-3 px-4 sm:px-5 lg:flex-row lg:items-center">
-          <div className="flex flex-1 flex-col gap-2 rounded-xl bg-white p-3 lg:h-11 lg:flex-row lg:items-center lg:gap-0 lg:px-3 lg:py-0">
-            <div className="flex h-10 items-center rounded-lg bg-slate-50 px-2 lg:bg-transparent lg:px-0">
-              <span className="material-symbols-outlined text-slate-500">work</span>
-              <select className="ml-2 h-10 min-w-0 flex-1 border-0 bg-transparent pr-8 text-[14px] font-semibold text-slate-700 outline-none lg:flex-none" value={jobType} onChange={(e) => setJobType(e.target.value)}>
-              {jobTypeOptions.map((item) => (
-                <option key={item.value || 'all-job-type'} value={item.value}>{item.label}</option>
-              ))}
-              </select>
-            </div>
-            <span className="mx-2 hidden h-6 w-px bg-slate-200 lg:block" />
-            <div className="flex h-10 items-center rounded-lg bg-slate-50 px-2 lg:flex-1 lg:bg-transparent lg:px-0">
-              <span className="material-symbols-outlined text-slate-400">search</span>
-            <input
-              className="h-10 min-w-0 flex-1 border-0 bg-transparent px-2 text-[14px] outline-none"
-              placeholder="Tìm kiếm công việc..."
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') submitSearch()
-              }}
-            />
-            </div>
-            <span className="mx-2 hidden h-6 w-px bg-slate-200 lg:block" />
-            <div className="flex h-10 items-center rounded-lg bg-slate-50 px-2 lg:bg-transparent lg:px-0">
-              <span className="material-symbols-outlined text-slate-400">location_on</span>
-              <select className="ml-1 h-10 min-w-0 flex-1 border-0 bg-transparent text-[14px] font-semibold text-slate-700 outline-none lg:flex-none" value={location} onChange={(e) => setLocation(e.target.value)}>
-              {locationOptions.map((item) => (
-                <option key={item.value || 'all-location'} value={item.value}>{item.label}</option>
-              ))}
-              </select>
-            </div>
-            <span className="mx-2 hidden h-6 w-px bg-slate-200 lg:block" />
-            <div className="flex h-10 items-center rounded-lg bg-slate-50 px-2 lg:bg-transparent lg:px-0">
-              <span className="material-symbols-outlined text-slate-400">workspace_premium</span>
-              <select className="ml-1 h-10 min-w-0 flex-1 border-0 bg-transparent text-[14px] font-semibold text-slate-700 outline-none lg:flex-none" value={level} onChange={(e) => setLevel(e.target.value)}>
-              {levelOptions.map((item) => (
-                <option key={item.value || 'all-level'} value={item.value}>{item.label}</option>
-              ))}
-              </select>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={submitSearch}
-            disabled={isSearching}
-            className="search-cta h-11 rounded-xl bg-[#2b59ff] px-8 text-[15px] font-bold text-white shadow-lg shadow-blue-900/20 hover:bg-[#1f4bf1] disabled:cursor-not-allowed disabled:bg-blue-300"
-          >
-            {isSearching ? 'Đang tìm...' : 'Tìm kiếm'}
-          </button>
-        </div>
-      </section>
+      <main>
+        <h1 className="sr-only">Tìm việc làm</h1>
+        <PublicJobSearchBand>
+          <ResultsSearch
+              queryIdentity={JSON.stringify([searchFilters.q, searchFilters.category_id, categoryName])}
+              initialKeyword={initialKeyword}
+              isSearching={isSearching}
+              onSearch={submitSearch}
+              onKeywordClear={() => submitSearch('')}
+              categories={categoryOptions}
+              categoryId={searchFilters.category_id}
+              onCategoryChange={selectCategory}
+              location={searchFilters.location}
+              onLocationChange={(value) => updateSearchParams({ location: value })}
+          />
+        </PublicJobSearchBand>
 
-      <main className="search-page-enter mx-auto max-w-[1180px] px-4 py-4 sm:px-5">
-        <header className="mb-4 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-          <div className="min-w-0">
-            <h1 className="text-[20px] font-extrabold leading-tight text-slate-900 sm:text-[22px]">Tuyển dụng {totalResults} việc làm {keyword ? keyword : ''}</h1>
-            <p className="mt-1 text-sm text-slate-500">
-              <Link to="/" className="font-semibold text-blue-600">Trang chủ</Link> {'>'} Việc làm {'>'} {keyword || 'Tất cả'}
-            </p>
-          </div>
-          <button className="w-full rounded-full border border-slate-200 bg-white px-5 py-2 text-sm font-semibold text-slate-700 sm:w-auto">
-            Tạo thông báo việc làm
-          </button>
-        </header>
-
-        <section className="search-page-enter mb-4 rounded-2xl border border-slate-200 bg-white p-3" style={{ animationDelay: '70ms' }}>
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm text-slate-500">Từ khóa gợi ý:</p>
-            {suggestedKeywords.map((item, index) => (
-              <button
-                key={item}
-                onClick={() => {
-                  setKeyword(item)
-                  setSearchParams({ q: item, page: '1' })
-                }}
-                className="search-chip-enter rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-700 transition hover:bg-blue-100 hover:text-blue-700"
-                style={{ animationDelay: `${120 + index * 40}ms` }}
-              >
-                {item}
+        <section className="mx-auto grid w-full max-w-[1180px] grid-cols-1 gap-x-7 gap-y-6 px-4 pb-10 pt-6 sm:px-5 lg:grid-cols-[246px_minmax(0,1fr)]">
+          <aside aria-label="Bộ lọc nâng cao">
+            <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-3">
+              <h2 className="hidden items-center gap-2 text-base font-extrabold text-slate-900 lg:flex">
+                <span className="material-symbols-outlined text-[20px] text-blue-700" aria-hidden="true">filter_alt</span>
+                Lọc nâng cao
+              </h2>
+              <button type="button" className="inline-flex min-h-10 items-center gap-2 font-bold lg:hidden" aria-expanded={filtersExpanded} aria-controls="advanced-job-filters" onClick={() => setFiltersExpanded((open) => !open)}>
+                <span className="material-symbols-outlined text-blue-700" aria-hidden="true">tune</span>
+                Lọc nâng cao
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">{filtersExpanded ? 'expand_less' : 'expand_more'}</span>
               </button>
-            ))}
-          </div>
-        </section>
-
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[250px_minmax(0,1fr)]">
-          <aside className="search-page-enter order-2 hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-sm lg:order-none lg:block" style={{ animationDelay: '100ms' }}>
-            <p className="mb-3 text-[20px] font-extrabold leading-none text-slate-900">Bộ lọc API</p>
-            <p className="mb-4 text-xs leading-5 text-slate-500">Backend search hỗ trợ lọc theo địa điểm, hình thức làm việc và cấp bậc.</p>
-
-            <div className="space-y-4">
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-bold text-slate-800">Địa điểm</span>
-                <select
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none focus:border-blue-400"
-                  value={location}
-                  onChange={(event) => {
-                    setLocation(event.target.value)
-                    updateSearchParams({ location: event.target.value })
-                  }}
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="min-h-9 text-xs font-bold text-blue-700 transition hover:text-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
                 >
-                  {locationOptions.map((item) => (
-                    <option key={item.value || 'filter-all-location'} value={item.value}>{item.label}</option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-bold text-slate-800">Hình thức</span>
-                <select
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none focus:border-blue-400"
-                  value={jobType}
-                  onChange={(event) => {
-                    setJobType(event.target.value)
-                    updateSearchParams({ job_type: event.target.value })
-                  }}
-                >
-                  {jobTypeOptions.map((item) => (
-                    <option key={item.value || 'filter-all-job-type'} value={item.value}>{item.label}</option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-bold text-slate-800">Cấp bậc</span>
-                <select
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none focus:border-blue-400"
-                  value={level}
-                  onChange={(event) => {
-                    setLevel(event.target.value)
-                    updateSearchParams({ level: event.target.value })
-                  }}
-                >
-                  {levelOptions.map((item) => (
-                    <option key={item.value || 'filter-all-level'} value={item.value}>{item.label}</option>
-                  ))}
-                </select>
-              </label>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setLocation('')
-                  setJobType('')
-                  setLevel('')
-                  updateSearchParams({ location: '', job_type: '', level: '' })
-                }}
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold text-slate-600 transition hover:bg-slate-100"
-              >
-                Xóa bộ lọc
-              </button>
+                  Xóa lọc
+                </button>
+              )}
+            </div>
+            <div id="advanced-job-filters" className={`${filtersExpanded ? 'block' : 'hidden'} divide-y divide-slate-200 lg:block`}>
+              <div className="pb-4">
+                <FilterRadioGroup label="Mức lương" name="salary-band" value={searchFilters.salary_band} onChange={(value) => updateSearchParams({ salary_band: value })} options={salaryOptions} />
+              </div>
+              <div className="py-4">
+                <FilterRadioGroup label="Cấp bậc" name="job-level" value={searchFilters.level} onChange={(value) => updateSearchParams({ level: value })} options={levelOptions} compact />
+              </div>
+              <div className="py-4">
+                <FilterRadioGroup label="Thời điểm đăng" name="posted-within" value={searchFilters.posted_within_days} onChange={(value) => updateSearchParams({ posted_within_days: value })} options={postedTimeOptions} compact />
+              </div>
+              <div className="py-4">
+                <FilterRadioGroup label="Hình thức làm việc" name="job-type-filter" value={searchFilters.job_type} onChange={(value) => updateSearchParams({ job_type: value })} options={jobSearchTypes} />
+              </div>
+              <div className="py-4">
+                <FilterRadioGroup label="Lĩnh vực" name="category-filter" value={searchFilters.category_id} onChange={selectCategory} options={visibleCategories}>
+                  {categoryOptions.length > VISIBLE_CATEGORIES && (
+                    <button type="button" onClick={() => setShowAllCategories((shown) => !shown)} className="mt-1 min-h-9 text-sm font-semibold text-blue-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">
+                      {showAllCategories ? 'Thu gọn' : 'Xem thêm lĩnh vực'}
+                    </button>
+                  )}
+                </FilterRadioGroup>
+              </div>
             </div>
           </aside>
 
-          <section className="order-1 space-y-2.5 lg:order-none">
-            <div className="search-page-enter flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-2" style={{ animationDelay: '130ms' }}>
-              <div className="text-sm font-semibold text-slate-600">
-                {keyword.trim().length >= 2 ? (
-                  <span>Tìm thấy <b className="text-slate-900">{totalResults}</b> kết quả, trang <b className="text-slate-900">{page}</b>/<b className="text-slate-900">{totalPages}</b></span>
-                ) : (
-                  <span>Nhập từ khóa tối thiểu 2 ký tự để tìm kiếm bằng API.</span>
-                )}
-              </div>
-              <span className="rounded-full bg-slate-100 px-4 py-1 text-sm font-bold text-slate-600">Giới hạn {limit}/trang</span>
+          <div className="min-w-0">
+          <div className="search-result-controls mb-4 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Tìm kiếm theo">
+              <span className="mr-1 text-sm font-medium text-slate-700">Tìm kiếm theo:</span>
+              {[
+                { value: 'title', label: 'Tên việc làm' },
+                { value: 'company', label: 'Tên công ty' },
+                { value: 'both', label: 'Cả hai' },
+              ].map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={searchFilters.search_in === option.value}
+                  onClick={() => updateSearchParams({ search_in: option.value })}
+                  className="search-scope-option"
+                >
+                  {searchFilters.search_in === option.value && <span className="material-symbols-outlined" aria-hidden="true">check</span>}
+                  {option.label}
+                </button>
+              ))}
             </div>
+            <label className="flex min-h-10 items-center gap-2 text-sm font-medium text-slate-700">
+              <span className="flex shrink-0 items-center gap-1.5">
+                <span className="material-symbols-outlined text-[18px] text-slate-600" aria-hidden="true">sort</span>
+                Sắp xếp theo:
+              </span>
+              <select
+                value={searchFilters.sort_by}
+                onChange={(event) => updateSearchParams({ sort_by: event.target.value })}
+                className="search-sort-select"
+                aria-label="Sắp xếp kết quả tìm kiếm"
+              >
+                <option value="relevance">Search by AI</option>
+                <option value="published_at">Ngày đăng</option>
+                <option value="updated_at">Ngày cập nhật</option>
+                <option value="salary_desc">Lương cao đến thấp</option>
+                <option value="urgent">Cần tuyển gấp</option>
+              </select>
+            </label>
+          </div>
+          <div className="mb-3 border-b border-slate-200 pb-3">
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-900" aria-live="polite">{isSearching ? 'Đang tìm việc làm…' : `${totalResults} việc làm phù hợp`}</h2>
+            </div>
+            <div aria-label="Từ khóa gợi ý" className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+              <span className="font-semibold">Gợi ý:</span>
+              {suggestedKeywords.map((item) => <button key={item} type="button" className="min-h-6 hover:text-blue-700 hover:underline" onClick={() => submitSearch(item)}>{item}</button>)}
+            </div>
+          </div>
 
-            {isSearching && (
-              <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-slate-500">
-                <div className="mx-auto mb-3 h-7 w-7 animate-spin rounded-full border-2 border-blue-100 border-t-blue-600" />
-                <p className="text-sm font-semibold text-slate-700">Đang tìm kiếm bằng AI...</p>
-                <p className="mt-1 text-xs text-slate-500">Embedding search có thể mất vài giây.</p>
-              </div>
-            )}
+          {isSearching && <div className="rounded-xl border border-slate-200 bg-white p-8 text-center"><div className="mx-auto h-7 w-7 animate-spin rounded-full border-2 border-blue-100 border-t-blue-600" /><p className="mt-3 text-sm font-semibold text-slate-700">Đang cập nhật việc làm phù hợp...</p></div>}
+          {!isSearching && searchError && <div className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm font-semibold text-rose-700">{searchError}</div>}
 
-            {!isSearching && searchError && (
-              <div className="rounded-2xl border border-rose-200 bg-white p-8 text-center text-rose-600">
-                {searchError}
-              </div>
-            )}
+          {!isSearching && !searchError && (
+            <div className="space-y-3">
+              {filteredJobs.map((job) => {
+                const isPromoted = promotions?.ids?.has(job.id) || job.isSponsored
+                const isFavorite = favoriteIds.has(job.id)
+                return (
+                  <PublicJobListCard key={job.id} job={job} isPromoted={isPromoted} isFavorite={isFavorite} onToggleFavorite={toggleFavorite} />
+                )
+              })}
 
-            {!isSearching && !searchError && filteredJobs.map((job, index) => (
-              <article key={job.id} className="relative search-card-enter soft-radius group border border-slate-100 bg-white p-5 shadow-sm" style={{ animationDelay: `${170 + index * 60}ms` }}>
-                <JobPromotionBadge isPromoted={promotions?.ids.has(job.id)} />
-                <div className="mb-4 flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <UserAvatar src={job.avatar} name={job.company} className="h-10 w-10 border border-slate-50" textClassName="text-xs" />
-                    <div className="min-w-0">
-                      <h4 className="truncate text-[14px] font-bold text-slate-800">{job.company}</h4>
-                      <p className="mt-0.5 text-[11px] text-slate-400">
-                        {job.postedAt} • <span className="material-symbols-outlined !text-[11px]">location_on</span> {job.location}
-                        {job.workMode ? ` / ${job.workMode}` : ''}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleFavorite(job.id)}
-                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-red-500 transition hover:bg-rose-50 hover:text-red-600"
-                    aria-label="Lưu việc"
-                  >
-                    <span className="material-symbols-outlined" style={{ fontVariationSettings: favoriteIds.has(job.id) ? "'FILL' 1" : "'FILL' 0" }}>
-                      favorite
-                    </span>
-                  </button>
-                </div>
+              {!filteredJobs.length && <div className="rounded-xl border border-slate-200 bg-white p-8 text-center"><span className="material-symbols-outlined text-[32px] text-slate-400" aria-hidden="true">search_off</span><h3 className="mt-2 text-base font-bold text-slate-800">Chưa tìm thấy việc làm phù hợp</h3><p className="mt-1 text-sm text-slate-500">Thử đổi từ khóa hoặc bỏ bớt một vài bộ lọc để mở rộng kết quả.</p><button type="button" onClick={resetFilters} className="mt-4 min-h-10 rounded-lg border border-slate-200 px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50">Đặt lại tìm kiếm</button></div>}
+            </div>
+          )}
 
-                <JobHoverPreview job={job} />
-
-                <div className="mb-2 flex items-center gap-1.5 text-[13px] font-bold text-[#28a745]">
-                  <span className="material-symbols-outlined !text-[16px]">payments</span> {job.salary}
-                </div>
-
-                <p className="mb-3 text-[12px] leading-relaxed text-slate-600">
-                  <span className="font-semibold text-slate-700">Yêu cầu:</span> {job.requirements}
-                </p>
-
-                <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex flex-wrap gap-2">
-                    {(job.tags || job.skills || []).slice(0, 5).map((tag) => (
-                      <span key={tag} className="rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-200">
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                  <Link to={`/job-detail/${job.id}`} className="inline-flex justify-center rounded-lg bg-[#007bff] px-3.5 py-2 text-[12px] font-bold text-white transition hover:bg-blue-700">
-                    Xem chi tiết
-                  </Link>
-                </div>
-              </article>
-            ))}
-
-            {!isSearching && !searchError && filteredJobs.length > 0 && (
-              <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-sm font-semibold text-slate-600">
-                  Hiển thị {filteredJobs.length} / {totalResults} kết quả, trang {page} / {totalPages}
-                </p>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={page <= 1}
-                    onClick={() => goToPage(page - 1)}
-                    className="inline-flex h-9 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Trước
-                  </button>
-                  <span className="inline-flex h-9 min-w-9 items-center justify-center rounded-xl bg-blue-600 px-3 text-sm font-bold text-white">{page}</span>
-                  <button
-                    type="button"
-                    disabled={page >= totalPages}
-                    onClick={() => goToPage(page + 1)}
-                    className="inline-flex h-9 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Sau
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {!isSearching && !searchError && !filteredJobs.length && (
-              <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-slate-500">
-                Không tìm thấy công việc phù hợp.
-              </div>
-            )}
-          </section>
-        </div>
+          {!isSearching && !searchError && filteredJobs.length > 0 && (
+            <JobPagination page={page} totalPages={totalPages} onPageChange={goToPage} isBusy={isSearching} label="Phân trang kết quả tìm kiếm" />
+          )}
+          </div>
+        </section>
       </main>
       <PublicFooter />
     </div>

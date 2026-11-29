@@ -10,6 +10,7 @@ export default function LocationSelect({
   triggerClassName = '',
   labelClassName = '',
   showLocationIcon = false,
+  triggerText,
 }) {
   const rootRef = useRef(null)
   const [isOpen, setIsOpen] = useState(false)
@@ -27,6 +28,17 @@ export default function LocationSelect({
     document.addEventListener('pointerdown', closeOutside)
     return () => document.removeEventListener('pointerdown', closeOutside)
   }, [isOpen])
+
+  useEffect(() => {
+    if (isOpen) {
+      const list = rootRef.current?.querySelector('[role="listbox"]')
+      const option = list?.children[activeIndex]
+      if (option && option.offsetTop < list.scrollTop) list.scrollTop = option.offsetTop
+      else if (option && option.offsetTop + option.offsetHeight > list.scrollTop + list.clientHeight) {
+        list.scrollTop = option.offsetTop + option.offsetHeight - list.clientHeight
+      }
+    }
+  }, [activeIndex, isOpen])
 
   const choose = (index) => {
     onChange(options[index].value)
@@ -82,7 +94,7 @@ export default function LocationSelect({
         onClick={() => { setActiveIndex(selectedIndex); setIsOpen((open) => !open) }}
         onKeyDown={handleKeyDown}
       >
-        <span>{options[selectedIndex].label}</span>
+        <span>{triggerText ?? options[selectedIndex].label}</span>
         {showLocationIcon && <span className="material-symbols-outlined location-select-icon" aria-hidden="true">location_on</span>}
         <span className="material-symbols-outlined" aria-hidden="true">expand_more</span>
       </button>

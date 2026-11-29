@@ -1,0 +1,6 @@
+.public-job-list-card { background: #eef6fd; }
+.public-job-list-card:hover, .public-job-list-card:focus-within { border-color: #83b7e6; background: #e7f2fc; }
+
+@media (pointer: coarse) {
+  .public-job-list-card .public-job-list-heart { width: 44px; height: 44px; }
+}

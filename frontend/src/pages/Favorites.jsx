@@ -1,86 +1,152 @@
 import { Link } from 'react-router-dom'
-import { useEffect, useMemo, useState } from 'react'
+import { useRef, useState } from 'react'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import PublicHeader from '../components/layout/PublicHeader.jsx'
+import PublicFooter from '../components/layout/PublicFooter.jsx'
+import PublicJobSlogan from '../components/PublicJobSlogan.jsx'
+import PublicJobListCard from '../components/PublicJobListCard.jsx'
+import JobPagination from '../components/JobPagination.jsx'
+import useActiveHomePromotions from '../components/home/useActiveHomePromotions.js'
 import useCurrentUser from '../hooks/useCurrentUser.js'
 import { useFavoriteStore } from '../stores/useFavoriteStore.js'
-import { loadFavoriteJobs } from '../data/apiClient.js'
+import { loadFavoriteJobs, loadSimilarFavoriteJobs } from '../data/apiClient.js'
+import './favorites.css'
+
+const PAGE_SIZE = 8
+
+function JobsLoading() {
+  return <div className="favorites-feedback" role="status">Đang tải việc làm...</div>
+}
+
+function JobsError({ onRetry }) {
+  return (
+    <div className="favorites-feedback" role="alert">
+      <p>Chưa tải được danh sách việc làm.</p>
+      <button type="button" onClick={onRetry}>Thử lại</button>
+    </div>
+  )
+}
 
 export default function Favorites() {
   const session = useCurrentUser()
+  const queryClient = useQueryClient()
   const favoriteIds = useFavoriteStore((state) => state.favoriteIds)
-  const toggleFavoriteInStore = useFavoriteStore((state) => state.toggle)
-  const [jobs, setJobs] = useState([])
+  const favoriteOwner = useFavoriteStore((state) => state.ownerId)
+  const favoriteLoading = useFavoriteStore((state) => state.isLoading)
+  const toggleFavorite = useFavoriteStore((state) => state.toggle)
+  const pendingRef = useRef(false)
+  const [pendingId, setPendingId] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [page, setPage] = useState(1)
+  const listRef = useRef(null)
+  const ownerId = String(session.profile?.id || session.profile?._id || '')
+  const queryKey = ['favorites', ownerId]
+  const favorites = useQuery({
+    queryKey: [...queryKey, 'saved'],
+    queryFn: loadFavoriteJobs,
+    enabled: Boolean(ownerId),
+  })
+  const similar = useInfiniteQuery({
+    queryKey: [...queryKey, 'similar'],
+    queryFn: ({ pageParam }) => loadSimilarFavoriteJobs(pageParam, 3),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, pages) => lastPage.hasNext ? pages.length + 1 : undefined,
+    enabled: Boolean(ownerId) && Boolean(favorites.data?.length),
+  })
+  const { data: promotions } = useActiveHomePromotions()
+  const jobs = favorites.data || []
+  const totalPages = Math.max(1, Math.ceil(jobs.length / PAGE_SIZE))
+  const currentPage = Math.min(page, totalPages)
+  const visibleJobs = jobs.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  const relatedJobs = [...new Map((similar.data?.pages.flatMap((item) => item.jobs) || [])
+    .filter((job) => !favoriteIds.has(job.id))
+    .map((job) => [job.id, job])).values()]
 
-  useEffect(() => {
-    const loadJobs = async () => {
-      try {
-        const data = await loadFavoriteJobs()
-        setJobs(data || [])
-      } catch (error) {
-        console.error('Failed to load jobs data', error)
-      }
+  const updateFavorite = async (jobId) => {
+    if (pendingRef.current) return
+    pendingRef.current = true
+    setPendingId(jobId)
+    setActionError('')
+    try {
+      await toggleFavorite(jobId)
+      await queryClient.invalidateQueries({ queryKey })
+    } catch {
+      setActionError('Chưa cập nhật được việc đã lưu. Bạn vui lòng thử lại.')
+    } finally {
+      pendingRef.current = false
+      setPendingId('')
     }
-    loadJobs()
-
-  }, [])
-
-  const favoriteJobs = useMemo(() => {
-    return jobs.filter((job) => favoriteIds.has(job.id))
-  }, [jobs, favoriteIds])
-
-  const removeFavorite = (id) => {
-    void toggleFavoriteInStore(id).catch((error) => {
-      console.error('Failed to remove favorite job', error)
-    })
   }
 
+  const renderJob = (job, saved = false) => (
+    <PublicJobListCard key={job.id} job={job} isFavorite={saved || favoriteIds.has(job.id)}
+      isPromoted={promotions?.ids?.has(job.id) || job.isSponsored}
+      onToggleFavorite={updateFavorite} busy={Boolean(pendingId) || favoriteLoading || favoriteOwner !== ownerId} showSavedDate={saved} />
+  )
+
   return (
-    <div className="min-h-screen bg-[#f7f9fc] text-slate-900">
-      <PublicHeader session={session} activeAccountPath="/favorites" />
-
-      <main className="mx-auto max-w-[1240px] px-6 py-5">
-        <section className="panel-enter rounded-xl border border-slate-200 bg-white p-4 shadow-sm" style={{ animationDelay: '40ms' }}>
-          <h1 className="text-[22px] font-semibold text-slate-900">Danh sách công việc đã lưu</h1>
-          <p className="mt-1 text-[14px] text-slate-500">Những công việc bạn đã thả tim ở trang chủ sẽ xuất hiện tại đây.</p>
-        </section>
-
-        <section className="mt-4 space-y-3">
-          {favoriteJobs.map((job, idx) => (
-            <article key={job.id} className="panel-enter rounded-xl border border-slate-200 bg-white p-4 shadow-sm" style={{ animationDelay: `${90 + idx * 40}ms` }}>
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-[17px] font-semibold text-slate-900">{job.title}</h2>
-                  <p className="mt-1 text-[13px] text-slate-600">
-                    {job.company} / {job.location}
-                  </p>
-                  <p className="mt-2 text-[13px] font-semibold text-emerald-600">{job.salary}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => removeFavorite(job.id)}
-                  className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[12px] font-semibold text-rose-600 transition hover:bg-rose-100"
-                >
-                  Bỏ yêu thích
-                </button>
-              </div>
-              <div className="mt-3">
-                <Link to={`/job-detail/${job.id}`} className="text-[13px] font-semibold text-blue-600 hover:underline">
-                  Xem chi tiết
-                </Link>
-              </div>
-            </article>
-          ))}
-
-          {favoriteJobs.length === 0 && (
-            <div className="rounded-xl border border-slate-200 bg-white py-14 text-center">
-              <p className="text-[16px] font-medium text-slate-500">Bạn chưa lưu công việc nào.</p>
-              <Link to="/" className="mt-3 inline-flex rounded-lg bg-blue-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-600">
-                Khám phá công việc
-              </Link>
-            </div>
-          )}
-        </section>
+    <div className="favorites-page">
+      <PublicHeader session={session} activeAccountPath="/favorites" containerClassName="max-w-[1180px] px-4 sm:px-5" />
+      <main>
+        <PublicJobSlogan />
+        <div className="favorites-layout">
+          <div className="favorites-content">
+            <section ref={listRef} className="favorites-section" aria-labelledby="favorites-title">
+              <h1 id="favorites-title">Danh sách <strong>{favorites.isPending ? '' : jobs.length}</strong> việc làm đã lưu</h1>
+              {actionError && <p role="alert" className="favorites-action-error">{actionError}</p>}
+              {favorites.isPending ? <JobsLoading /> : favorites.isError ? <JobsError onRetry={() => favorites.refetch()} /> : (
+                <>
+                  <div className="favorites-job-list">{visibleJobs.map((job) => renderJob(job, true))}</div>
+                  {!jobs.length && (
+                    <div className="favorites-empty">
+                      <span className="material-symbols-outlined" aria-hidden="true">favorite</span>
+                      <h2>Chưa có việc làm đã lưu</h2>
+                      <p>Cơ hội tiếp theo đang chờ bạn khám phá.</p>
+                      <Link to="/search-jobs">Khám phá việc làm <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span></Link>
+                    </div>
+                  )}
+                  {totalPages > 1 && <JobPagination page={currentPage} totalPages={totalPages} label="Phân trang việc làm đã lưu"
+                    onPageChange={(next) => {
+                      setPage(next)
+                      listRef.current?.scrollIntoView({ block: 'start' })
+                    }} />}
+                </>
+              )}
+            </section>
+            {!favorites.isError && jobs.length > 0 && (
+              <section className="favorites-section" aria-labelledby="similar-jobs-title">
+                <h2 id="similar-jobs-title">Việc làm tương tự việc bạn đã lưu</h2>
+                {similar.isPending ? <JobsLoading /> : similar.isError && !relatedJobs.length
+                  ? <JobsError onRetry={() => similar.refetch()} />
+                  : (
+                    <>
+                      <div className="favorites-job-list">{relatedJobs.map((job) => renderJob(job))}</div>
+                      {!relatedJobs.length && <p className="favorites-feedback">Hiện chưa có thêm việc làm cùng lĩnh vực đang tuyển.</p>}
+                      {similar.isFetchNextPageError && <JobsError onRetry={() => similar.fetchNextPage()} />}
+                      {similar.hasNextPage && (
+                        <button type="button" className="favorites-load-more" onClick={() => similar.fetchNextPage()} disabled={similar.isFetching}>
+                          {similar.isFetchingNextPage ? 'Đang tải...' : 'Xem thêm'}
+                          <span className="material-symbols-outlined" aria-hidden="true">expand_more</span>
+                        </button>
+                      )}
+                    </>
+                  )}
+              </section>
+            )}
+          </div>
+          <aside className="favorites-sidebar" aria-label="MYCODER AI Agent">
+            <Link className="favorites-chat-banner" to="/ai-agent">
+              <img
+                src="/images/mycoder-chatbot-banner.png"
+                alt="Chat cùng MYCODER. Tìm việc đúng mình. Trò chuyện ngay với chatbot để tìm cơ hội IT phù hợp."
+                width="1724"
+                height="2464"
+              />
+            </Link>
+          </aside>
+        </div>
       </main>
+      <PublicFooter />
     </div>
   )
 }

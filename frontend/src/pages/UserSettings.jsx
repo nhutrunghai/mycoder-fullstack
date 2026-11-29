@@ -8,6 +8,8 @@ import {
   setNewPasswordWithOtp,
   updateUserSetting
 } from '../api/userService.js'
+import UserAccountLayout from '../components/layout/UserAccountLayout.jsx'
+import './user-settings.css'
 
 export default function UserSettings() {
   const [setting, setSetting] = useState(null)
@@ -85,96 +87,132 @@ export default function UserSettings() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f6f8fb] text-on-surface">
+    <UserAccountLayout activeAccountPath="/user/settings" className="user-settings-page">
       <Toast toast={toast} onClose={() => setToast(null)} />
-      <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 sm:px-6 lg:py-7">
-        <header className="mb-5 flex items-start gap-3">
-          <Link to="/" className="mt-1 rounded-md p-1.5 text-slate-500 transition hover:bg-white hover:text-slate-900">
+      <main className="user-settings-main mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-8">
+        <header className="user-settings-heading mb-5 flex items-start gap-3">
+          <Link to="/" aria-label="Về trang chủ" className="user-settings-back mt-0.5 text-slate-600">
             <span className="material-symbols-outlined !text-[20px]">arrow_back</span>
           </Link>
           <div>
-            <h1 className="text-[26px] font-extrabold tracking-tight text-slate-950">Cài đặt</h1>
-            <p className="mt-1 text-[13px] font-medium text-slate-500">Quản lý liên hệ, xác minh email và đổi mật khẩu bằng OTP.</p>
+            <h1 className="text-2xl font-bold text-slate-950">Cài đặt</h1>
+            <p className="mt-1 text-sm text-slate-600">Quản lý thông tin liên hệ và bảo mật tài khoản.</p>
           </div>
         </header>
 
         {loading ? (
-          <section className="rounded-lg border border-slate-200 bg-white px-4 py-4 text-sm font-semibold text-slate-500 shadow-sm">Đang tải cài đặt...</section>
+          <section className="user-settings-card rounded-lg border border-slate-200 bg-white px-5 py-4 text-sm font-medium text-slate-600">Đang tải cài đặt...</section>
         ) : (
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="user-settings-layout grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
             <section className="space-y-4">
-              <form className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm" onSubmit={handlePhoneSubmit}>
+              <form className="user-settings-card rounded-lg border border-slate-200 bg-white p-5" onSubmit={handlePhoneSubmit}>
                 <div className="mb-3">
-                  <h2 className="text-[15px] font-extrabold text-slate-950">Thông tin liên hệ</h2>
-                  <p className="mt-0.5 text-[12px] font-medium text-slate-500">Cập nhật số điện thoại dùng cho hồ sơ tài khoản.</p>
+                  <h2 className="text-base font-bold text-slate-950">Thông tin liên hệ</h2>
+                  <p className="mt-1 text-[13px] text-slate-600">Cập nhật số điện thoại dùng cho hồ sơ tài khoản.</p>
                 </div>
                 <label className="block">
-                  <span className="mb-1.5 block text-[12px] font-bold text-slate-700">Số điện thoại</span>
-                  <input value={phone} onChange={(event) => setPhone(event.target.value)} className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[13px] font-medium outline-none transition focus:border-slate-400 focus:bg-white focus:ring-2 focus:ring-slate-100" />
+                  <span className="user-settings-label mb-1.5 block text-[13px] font-semibold text-slate-700">Số điện thoại</span>
+                  <input
+                    type="tel"
+                    autoComplete="tel"
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                    className="user-settings-input h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none"
+                  />
                 </label>
-                <button type="submit" disabled={savingPhone} className="mt-3 inline-flex h-10 items-center justify-center rounded-lg bg-blue-600 px-4 text-[13px] font-extrabold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
+                <button type="submit" disabled={savingPhone} className="user-settings-primary mt-4 inline-flex h-10 items-center justify-center rounded-lg px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">
                   {savingPhone ? 'Đang lưu...' : 'Cập nhật'}
                 </button>
               </form>
 
-              <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+              <section className="user-settings-card rounded-lg border border-slate-200 bg-white p-5">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <h2 className="text-[15px] font-extrabold text-slate-950">Email xác minh</h2>
-                    <p className="mt-1 text-[13px] text-slate-600">
-                      {setting?.email || '--'} ? <span className={`font-bold ${setting?.is_verified ? 'text-emerald-600' : 'text-amber-600'}`}>{setting?.is_verified ? 'Đã xác minh' : 'Chưa xác minh'}</span>
+                    <h2 className="text-base font-bold text-slate-950">Email xác minh</h2>
+                    <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[13px] text-slate-600">
+                      <span>{setting?.email || '--'}</span>
+                      <span aria-hidden="true" className="text-slate-300">|</span>
+                      <span className={`font-semibold ${setting?.is_verified ? 'text-emerald-700' : 'text-amber-700'}`}>
+                        {setting?.is_verified ? 'Đã xác minh' : 'Chưa xác minh'}
+                      </span>
                     </p>
                   </div>
-                  <button type="button" onClick={handleResendMail} className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-[12px] font-extrabold text-slate-700 transition hover:bg-slate-50">
+                  <button type="button" onClick={handleResendMail} className="user-settings-secondary inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 text-[13px] font-semibold text-slate-700">
                     Gửi lại email
                   </button>
                 </div>
               </section>
 
-              <form className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm" onSubmit={handlePasswordChange}>
+              <form className="user-settings-card rounded-lg border border-slate-200 bg-white p-5" onSubmit={handlePasswordChange}>
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
-                    <h2 className="text-[15px] font-extrabold text-slate-950">Đổi mật khẩu bằng OTP</h2>
-                    <p className="mt-1 text-[12px] font-medium text-slate-500">Nhận mã qua email, sau đó nhập mật khẩu mới và OTP để cập nhật.</p>
+                    <h2 className="text-base font-bold text-slate-950">Đổi mật khẩu bằng OTP</h2>
+                    <p className="mt-1 text-[13px] text-slate-600">Nhận mã qua email, sau đó nhập mật khẩu mới và OTP để cập nhật.</p>
                   </div>
-                  <button type="button" onClick={handleSendOtp} className="inline-flex h-9 items-center justify-center rounded-lg bg-slate-950 px-4 text-[12px] font-extrabold text-white transition hover:bg-slate-800">
+                  <button type="button" onClick={handleSendOtp} className="user-settings-secondary inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 text-[13px] font-semibold text-slate-700">
                     Gửi OTP
                   </button>
                 </div>
 
                 <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
                   <label className="block">
-                    <span className="mb-1.5 block text-[12px] font-bold text-slate-700">Mật khẩu mới</span>
-                    <input type="password" value={passwordForm.newPassword} onChange={(event) => handlePasswordField('newPassword', event.target.value)} className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[13px] font-medium outline-none transition focus:border-slate-400 focus:bg-white focus:ring-2 focus:ring-slate-100" />
+                    <span className="user-settings-label mb-1.5 block text-[13px] font-semibold text-slate-700">Mật khẩu mới</span>
+                    <input type="password" autoComplete="new-password" value={passwordForm.newPassword} onChange={(event) => handlePasswordField('newPassword', event.target.value)} className="user-settings-input h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none" />
                   </label>
                   <label className="block">
-                    <span className="mb-1.5 block text-[12px] font-bold text-slate-700">Nhập lại mật khẩu</span>
-                    <input type="password" value={passwordForm.confirmNewPassword} onChange={(event) => handlePasswordField('confirmNewPassword', event.target.value)} className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[13px] font-medium outline-none transition focus:border-slate-400 focus:bg-white focus:ring-2 focus:ring-slate-100" />
+                    <span className="user-settings-label mb-1.5 block text-[13px] font-semibold text-slate-700">Nhập lại mật khẩu</span>
+                    <input type="password" autoComplete="new-password" value={passwordForm.confirmNewPassword} onChange={(event) => handlePasswordField('confirmNewPassword', event.target.value)} className="user-settings-input h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none" />
                   </label>
                 </div>
                 <label className="mt-3 block">
-                  <span className="mb-1.5 block text-[12px] font-bold text-slate-700">Mã OTP</span>
-                  <input value={passwordForm.OtpCode} onChange={(event) => handlePasswordField('OtpCode', event.target.value)} className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[13px] font-medium outline-none transition focus:border-slate-400 focus:bg-white focus:ring-2 focus:ring-slate-100" placeholder="Nhập OTP" />
+                  <span className="user-settings-label mb-1.5 block text-[13px] font-semibold text-slate-700">Mã OTP</span>
+                  <input
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={passwordForm.OtpCode}
+                    onChange={(event) => handlePasswordField('OtpCode', event.target.value)}
+                    className="user-settings-input h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none"
+                    placeholder="Nhập OTP"
+                  />
                 </label>
-                <button type="submit" disabled={savingPassword} className="mt-3 inline-flex h-10 items-center justify-center rounded-lg bg-emerald-600 px-4 text-[13px] font-extrabold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60">
+                <button type="submit" disabled={savingPassword} className="user-settings-primary mt-4 inline-flex h-10 items-center justify-center rounded-lg px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">
                   {savingPassword ? 'Đang cập nhật...' : 'Đặt mật khẩu mới'}
                 </button>
               </form>
             </section>
 
-            <aside className="space-y-4">
-              <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-                <h2 className="text-[15px] font-extrabold text-slate-950">Thông tin hiện tại</h2>
-                <div className="mt-3 space-y-2 text-[13px] text-slate-600">
-                  <p><span className="font-bold text-slate-900">Email:</span> {setting?.email || '--'}</p>
-                  <p><span className="font-bold text-slate-900">Phone:</span> {setting?.phone || '--'}</p>
-                  <p><span className="font-bold text-slate-900">Username:</span> {setting?.username || '--'}</p>
-                </div>
+            <aside className="user-settings-aside space-y-4">
+              <section className="user-settings-card rounded-lg border border-slate-200 bg-white p-5">
+                <h2 className="text-base font-bold text-slate-950">Thông tin hiện tại</h2>
+                <dl className="user-settings-account-list mt-3">
+                  <div><dt>Email</dt><dd>{setting?.email || '--'}</dd></div>
+                  <div><dt>Điện thoại</dt><dd>{setting?.phone || '--'}</dd></div>
+                  <div><dt>Tên đăng nhập</dt><dd>{setting?.username || '--'}</dd></div>
+                </dl>
               </section>
+              <Link
+                to="/search-jobs"
+                className="user-settings-promo"
+                aria-label="Khám phá các cơ hội việc làm trên MYCODER"
+              >
+                <img
+                  className="user-settings-promo-image"
+                  src="/images/career-opportunity-banner.webp"
+                  alt="Cơ hội tiếp theo bắt đầu từ đây. Mỗi lựa chọn mở ra một lối đi mới."
+                  width="1000"
+                  height="1429"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span className="user-settings-promo-link">
+                  Khám phá việc làm
+                  <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+                </span>
+              </Link>
             </aside>
           </div>
         )}
       </main>
-    </div>
+    </UserAccountLayout>
   )
 }

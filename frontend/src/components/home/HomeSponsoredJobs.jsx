@@ -20,7 +20,6 @@ export default function HomeSponsoredJobs() {
   const pageCount = Math.ceil(jobs.length / PAGE_SIZE)
   const [page, setPage] = useState(0)
   const [isFading, setIsFading] = useState(false)
-  const [isHovered, setIsHovered] = useState(false)
   const [isFocused, setIsFocused] = useState(false)
   const [isVisible, setIsVisible] = useState(false)
   const [isDocumentVisible, setIsDocumentVisible] = useState(() => !document.hidden)
@@ -45,10 +44,7 @@ export default function HomeSponsoredJobs() {
   const canRotate = pageCount > 1
     && isVisible
     && isDocumentVisible
-    && !isHovered
     && !isFocused
-    && !isFading
-    && (!isReducedMotion || ALLOW_PREVIEW_MOTION)
   const currentPage = Math.max(0, Math.min(page, pageCount - 1))
   const visibleJobs = jobs.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE)
 
@@ -85,12 +81,6 @@ export default function HomeSponsoredJobs() {
       ref={rootRef}
       className={`home-sponsored${isReducedMotion && ALLOW_PREVIEW_MOTION ? ' is-motion-preview' : ''}`}
       aria-labelledby="home-sponsored-title"
-      onPointerEnter={(event) => {
-        if (event.pointerType !== 'touch') setIsHovered(true)
-      }}
-      onPointerLeave={(event) => {
-        if (event.pointerType !== 'touch') setIsHovered(false)
-      }}
       onFocusCapture={() => setIsFocused(true)}
       onBlurCapture={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setIsFocused(false)

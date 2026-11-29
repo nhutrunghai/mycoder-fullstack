@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getJobCategories } from '../api/companyService.js'
+import './JobCategoryNavItem.css'
 
 function buildCategoryTree(categories = []) {
   const normalized = categories.map((item) => ({
@@ -34,10 +35,10 @@ function CategoryTreeLink({ category, depth = 0 }) {
   const children = Array.isArray(category.children) ? category.children : []
 
   return (
-    <div className={depth ? 'ml-4 border-l border-slate-200 pl-3' : ''}>
+    <div className={`job-category-nav__child${depth ? ' ml-4 border-l border-slate-200 pl-3' : ''}`}>
       <Link
         to={categorySearchLink(category)}
-        className="group flex min-w-0 items-start justify-between gap-3 rounded-xl px-3 py-2 text-[13px] font-semibold text-slate-700 transition hover:bg-blue-50 hover:text-blue-700"
+        className="group flex min-w-0 items-start justify-between gap-3 rounded-xl px-3 py-2 text-[13px] font-semibold text-slate-700 transition hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1"
       >
         <span className="min-w-0 whitespace-normal break-words leading-5">{category.label}</span>
         <span className="material-symbols-outlined mt-0.5 shrink-0 text-[16px] text-slate-300 transition group-hover:text-blue-600" aria-hidden="true">{children.length ? 'expand_more' : 'arrow_forward'}</span>
@@ -54,13 +55,13 @@ function CategoryTreeLink({ category, depth = 0 }) {
   )
 }
 
-function JobCategoryDropdown({ categories, isLoading }) {
+function JobCategoryDropdown({ categories, isLoading, isOpen }) {
   const [activeRootId, setActiveRootId] = useState('')
   const activeRoot = categories.find((category) => category.id === activeRootId) || categories[0]
   const rootChildren = Array.isArray(activeRoot?.children) ? activeRoot.children : []
 
   return (
-    <div className="invisible absolute left-0 top-full z-50 w-[820px] max-w-[calc(100vw-2rem)] translate-y-2 pt-4 opacity-0 transition-all duration-150 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
+    <div className="job-category-nav__panel absolute left-0 top-full z-50 w-[820px] max-w-[calc(100vw-2rem)] pt-4">
       <div className="overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-[0_24px_70px_rgba(15,23,42,0.14)] ring-1 ring-slate-950/5">
         <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
           <div>
@@ -93,7 +94,7 @@ function JobCategoryDropdown({ categories, isLoading }) {
                       type="button"
                       onMouseEnter={() => setActiveRootId(category.id)}
                       onFocus={() => setActiveRootId(category.id)}
-                      className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-[13px] font-bold transition ${
+                      className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-[13px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 ${
                         isActive ? 'bg-white text-blue-700 shadow-sm ring-1 ring-blue-100' : 'text-slate-700 hover:bg-white hover:text-blue-700'
                       }`}
                     >
@@ -105,7 +106,7 @@ function JobCategoryDropdown({ categories, isLoading }) {
               </div>
             </div>
 
-            <div className="max-h-[520px] overflow-y-auto p-4">
+            <div key={`${isOpen ? 'open' : 'closed'}-${activeRoot?.id || 'empty'}`} className="job-category-nav__detail max-h-[520px] overflow-y-auto p-4">
               <div className="mb-3 flex items-start justify-between gap-3 rounded-2xl bg-gradient-to-r from-blue-50 to-sky-50 px-4 py-3">
                 <div className="min-w-0">
                   <p className="text-[12px] font-semibold uppercase tracking-wide text-blue-600">Nhóm danh mục</p>
@@ -144,6 +145,7 @@ function JobCategoryDropdown({ categories, isLoading }) {
 export default function JobCategoryNavItem({ item, active = false }) {
   const [jobCategories, setJobCategories] = useState([])
   const [isLoadingCategories, setIsLoadingCategories] = useState(true)
+  const [isOpen, setIsOpen] = useState(false)
   const categoryTree = useMemo(() => buildCategoryTree(jobCategories), [jobCategories])
 
   useEffect(() => {
@@ -166,13 +168,30 @@ export default function JobCategoryNavItem({ item, active = false }) {
   }, [])
 
   return (
-    <div className="group relative">
-      <Link className={`nav-link-animate flex items-center gap-1.5 ${active ? 'font-semibold text-[#2b59ff]' : ''}`} to={item.path}>
+    <div
+      className={`job-category-nav group relative${isOpen ? ' is-open' : ''}`}
+      onMouseEnter={() => setIsOpen(true)}
+      onMouseLeave={(event) => {
+        if (!event.currentTarget.contains(document.activeElement)) setIsOpen(false)
+      }}
+      onFocusCapture={() => setIsOpen(true)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(':hover')) {
+          setIsOpen(false)
+        }
+      }}
+    >
+      <Link
+        className={`nav-link-animate flex items-center gap-1.5 ${active ? 'font-semibold text-[#2b59ff]' : ''}`}
+        to={item.path}
+        aria-haspopup="true"
+        aria-expanded={isOpen}
+      >
         <span className="material-symbols-outlined text-[17px]" aria-hidden="true">{item.icon}</span>
         {item.label}
-        <span className="material-symbols-outlined text-[16px] text-slate-400 transition group-hover:rotate-180 group-hover:text-blue-600" aria-hidden="true">expand_more</span>
+        <span className="job-category-nav__chevron material-symbols-outlined text-[16px] text-slate-400" aria-hidden="true">expand_more</span>
       </Link>
-      <JobCategoryDropdown categories={categoryTree} isLoading={isLoadingCategories} />
+      <JobCategoryDropdown categories={categoryTree} isLoading={isLoadingCategories} isOpen={isOpen} />
     </div>
   )
 }

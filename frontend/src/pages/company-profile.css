@@ -17,8 +17,11 @@
 .company-profile-page main .material-symbols-outlined { flex-shrink: 0; font-size: var(--company-icon, 20px); line-height: 1; }
 .company-profile-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 20px; color: var(--company-muted); font-size: 13px; --company-icon: 16px; }
 .company-profile-breadcrumb [aria-current] { color: var(--company-text); overflow-wrap: anywhere; }
-.company-profile-intro { background: var(--company-white); border-block: 1px solid var(--company-line); }
-.company-profile-identity { display: flex; align-items: center; gap: 24px; padding-block: 28px 24px; }
+.company-profile-intro { padding-bottom: 28px; }
+.company-profile-cover { height: 232px; background: #1e65a8 url('/images/top-company-banner.png') center / cover no-repeat; }
+.company-profile-header-wrap { position: relative; z-index: 1; margin-top: -76px; }
+.company-profile-header-card { overflow: hidden; border: 1px solid var(--company-line); border-radius: 12px; background: var(--company-white); box-shadow: 0 12px 30px rgb(27 46 72 / 13%); }
+.company-profile-identity { display: flex; align-items: center; gap: 24px; padding: 28px 32px 24px; }
 .company-profile-logo { width: 116px; height: 116px; flex-shrink: 0; border: 1px solid var(--company-line); border-radius: 8px !important; background: var(--company-white) !important; }
 .company-profile-logo img { object-fit: contain; padding: 12px; }
 .company-profile-identity-copy { min-width: 0; flex: 1; }
@@ -30,7 +33,7 @@
 .company-profile-verified { color: var(--company-blue); }
 .company-profile-primary { display: inline-flex; min-height: 46px; align-items: center; justify-content: center; gap: 8px; flex-shrink: 0; border-radius: 8px; padding: 0 16px; background: var(--company-blue); color: var(--company-white); font-size: 14px; font-weight: 650; cursor: pointer; transition: background-color 150ms; text-align: center; --company-icon: 18px; }
 .company-profile-primary:hover { background: var(--company-blue-hover); }
-.company-profile-tabs { display: flex; align-items: stretch; gap: 28px; }
+.company-profile-tabs { display: flex; align-items: stretch; gap: 28px; padding-inline: 32px; border-top: 1px solid var(--company-line); }
 .company-profile-tabs > button { display: flex; min-height: 50px; align-items: center; gap: 6px; padding-inline: 2px; border-bottom: 3px solid transparent; color: var(--company-muted); font-size: 14px; font-weight: 650; cursor: pointer; }
 .company-profile-tabs > button:hover, .company-profile-tabs > button[aria-selected="true"] { color: var(--company-blue); border-bottom-color: var(--company-blue); }
 .company-profile-tabs span { font-size: 13px; }
@@ -144,7 +147,11 @@
 @media (max-width: 767px) {
   .company-profile-container, .company-profile-page > footer > div { width: calc(100% - 32px); }
   .company-profile-breadcrumb { padding-block: 14px; gap: 5px; font-size: 12px; }
-  .company-profile-identity { flex-wrap: wrap; gap: 14px; padding-block: 20px 10px; }
+  .company-profile-intro { padding-bottom: 18px; }
+  .company-profile-cover { height: 138px; }
+  .company-profile-header-wrap { margin-top: -38px; }
+  .company-profile-header-card { border-radius: 10px; }
+  .company-profile-identity { flex-wrap: wrap; gap: 14px; padding: 20px 16px 14px; }
   .company-profile-logo { width: 74px; height: 74px; }
   .company-profile-logo img { padding: 8px; }
   .company-profile-identity-copy { flex-basis: calc(100% - 88px); }
@@ -152,8 +159,8 @@
   .company-profile-eyebrow { font-size: 12px; }
   .company-profile-identity-meta { gap: 6px 10px; margin-top: 8px; font-size: 12px; }
   .company-profile-identity > .company-profile-primary { display: none; }
-  .company-profile-tabs { gap: 18px; }
-  .company-profile-tabs > a { font-size: 13px; }
+  .company-profile-tabs { gap: 18px; padding-inline: 16px; }
+  .company-profile-tabs > button { min-height: 48px; font-size: 13px; }
   .company-profile-columns { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-block: 18px 38px; }
   .company-profile-about { padding: 15px 14px; }
   .company-profile-page main h2 { font-size: 18px; }

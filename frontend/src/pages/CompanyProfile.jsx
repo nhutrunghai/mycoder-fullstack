@@ -310,23 +310,26 @@ export default function CompanyProfile() {
               </nav>
             </div>
             <section className="company-profile-intro" aria-labelledby="company-name">
-              <div className="company-profile-container">
-                <div className="company-profile-identity">
-                  <UserAvatar key={company.id} src={company.logo} name={company.name} className="company-profile-logo" textClassName="text-3xl" />
-                  <div className="company-profile-identity-copy">
-                    <p className="company-profile-eyebrow">Nhà tuyển dụng trên MYCODER</p>
-                    <h1 id="company-name">{company.name}</h1>
-                    <div className="company-profile-identity-meta">
-                      {website && <a href={website} target="_blank" rel="noopener noreferrer"><Icon>link</Icon>{websiteLabel}</a>}
-                      {company.verified && <span className="company-profile-verified"><Icon>verified</Icon>Đã xác minh</span>}
+              <div className="company-profile-cover" aria-hidden="true" />
+              <div className="company-profile-container company-profile-header-wrap">
+                <div className="company-profile-header-card">
+                  <div className="company-profile-identity">
+                    <UserAvatar key={company.id} src={company.logo} name={company.name} className="company-profile-logo" textClassName="text-3xl" />
+                    <div className="company-profile-identity-copy">
+                      <p className="company-profile-eyebrow">Nhà tuyển dụng trên MYCODER</p>
+                      <h1 id="company-name">{company.name}</h1>
+                      <div className="company-profile-identity-meta">
+                        {website && <a href={website} target="_blank" rel="noopener noreferrer"><Icon>link</Icon>{websiteLabel}</a>}
+                        {company.verified && <span className="company-profile-verified"><Icon>verified</Icon>Đã xác minh</span>}
+                      </div>
                     </div>
+                    <button className="company-profile-primary" type="button" onClick={() => selectTab('jobs')}>Xem việc đang tuyển <Icon>arrow_downward</Icon></button>
                   </div>
-                  <button className="company-profile-primary" type="button" onClick={() => selectTab('jobs')}>Xem việc đang tuyển <Icon>arrow_downward</Icon></button>
+                  <nav className="company-profile-tabs" aria-label="Nội dung hồ sơ công ty" role="tablist" onKeyDown={handleTabKeyDown}>
+                    <button id="company-overview-tab" type="button" role="tab" tabIndex={activeTab === 'overview' ? 0 : -1} aria-selected={activeTab === 'overview'} aria-controls="company-overview-panel" onClick={() => selectTab('overview')}>Tổng quan</button>
+                    <button id="company-jobs-tab" type="button" role="tab" tabIndex={activeTab === 'jobs' ? 0 : -1} aria-selected={activeTab === 'jobs'} aria-controls="company-jobs" onClick={() => selectTab('jobs')}>Việc đang tuyển <span>{totalJobs}</span></button>
+                  </nav>
                 </div>
-                <nav className="company-profile-tabs" aria-label="Nội dung hồ sơ công ty" role="tablist" onKeyDown={handleTabKeyDown}>
-                  <button id="company-overview-tab" type="button" role="tab" tabIndex={activeTab === 'overview' ? 0 : -1} aria-selected={activeTab === 'overview'} aria-controls="company-overview-panel" onClick={() => selectTab('overview')}>Tổng quan</button>
-                  <button id="company-jobs-tab" type="button" role="tab" tabIndex={activeTab === 'jobs' ? 0 : -1} aria-selected={activeTab === 'jobs'} aria-controls="company-jobs" onClick={() => selectTab('jobs')}>Việc đang tuyển <span>{totalJobs}</span></button>
-                </nav>
               </div>
             </section>
 

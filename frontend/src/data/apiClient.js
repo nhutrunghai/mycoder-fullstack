@@ -263,7 +263,7 @@ function normalizePublicJob(job) {
     applyId: backendId,
     title: repairText(job.title),
     companyId: normalizeObjectId(company._id || job.company_id),
-    isSponsored: job.promotion?.is_sponsored === true,
+    isSponsored: job.promotion?.is_sponsored === true || job.promotion?.is_active === true,
     company: repairText(company.company_name || job.company_name || job.company || '\u0110ang c\u1eadp nh\u1eadt'),
     avatar: company.logo || job.logo || job.avatar || 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=96&h=96&fit=crop',
     salary: formatSalary(job.salary),
@@ -530,13 +530,6 @@ export async function searchPublicJobs(queryOrParams) {
       : { q: queryOrParams }
   const query = String(params.q || '').trim()
 
-  const hasFilters = Boolean(params.location || params.job_type || params.level || params.category_id)
-
-  if (query.length < 2 && !hasFilters) {
-    const jobs = await loadJobsForHome({ page: params.page || 1, limit: params.limit || 10 })
-    return shouldReturnSearchResult ? { jobs, pagination: null } : jobs
-  }
-
   const searchParams = new URLSearchParams({
     page: String(params.page || 1),
     limit: String(params.limit || 10),
@@ -547,6 +540,18 @@ export async function searchPublicJobs(queryOrParams) {
   if (params.job_type) searchParams.set('job_type', params.job_type)
   if (params.level) searchParams.set('level', params.level)
   if (params.category_id) searchParams.set('category_id', params.category_id)
+  if (['under-15', '15-to-25', '25-plus', 'negotiable'].includes(params.salary_band)) {
+    searchParams.set('salary_band', params.salary_band)
+  }
+  if ([1, 3, 7, 14, 30].includes(Number(params.posted_within_days))) {
+    searchParams.set('posted_within_days', String(params.posted_within_days))
+  }
+  if (['title', 'company', 'both'].includes(params.search_in)) {
+    searchParams.set('search_in', params.search_in)
+  }
+  if (['relevance', 'published_at', 'updated_at', 'salary_desc', 'urgent'].includes(params.sort_by)) {
+    searchParams.set('sort_by', params.sort_by)
+  }
 
   const payload = await requestJson(`/jobs/search?${searchParams.toString()}`)
   const items = Array.isArray(payload?.data?.items)
@@ -575,13 +580,12 @@ export async function loadJobDetail(id) {
 
 export async function loadCompanyShowcase() {
   const payload = await requestJson('/companies/showcase')
-  return (payload?.data || []).map(({ company, total_jobs, category_ids = [], jobs }) => ({
+  return (payload?.data || []).map(({ company, total_jobs, jobs }) => ({
     id: normalizeObjectId(company._id),
     name: repairText(company.company_name),
     logo: company.logo || '',
     address: repairText(company.address || ''),
     totalJobs: total_jobs,
-    categoryIds: [...new Set(category_ids.flat().filter(Boolean).map(String))],
     jobs: (jobs || []).map((job) => normalizePublicJob({ ...job, company })),
   }))
 }
@@ -1339,16 +1343,29 @@ export async function createCompanyProfile(payload) {
   return response?.data
 }
 
+async function loadFavoriteRows() {
+  const rows = []
+  let page = 1
+  let pages
+  do {
+    const { data } = await requestJson(`/user/favorite-jobs?page=${page}&limit=100`, { auth: true })
+    rows.push(...(Array.isArray(data?.jobs) ? data.jobs : []))
+    pages = data?.pagination?.total_pages || 1
+    page += 1
+  } while (page <= pages)
+  return rows
+}
+
 export async function loadFavoriteJobs() {
-  const payload = await requestJson('/user/favorite-jobs', { auth: true })
-  const items = Array.isArray(payload?.data?.jobs)
-    ? payload.data.jobs
-    : Array.isArray(payload?.data?.items)
-      ? payload.data.items
-      : Array.isArray(payload?.data)
-        ? payload.data
-        : []
-  return items.map((item) => normalizePublicJob(item.job || item))
+  return (await loadFavoriteRows()).map(({ job, company, favorited_at }) => ({
+    ...normalizePublicJob({ ...job, company }),
+    savedAt: favorited_at,
+  }))
+}
+
+export async function loadSimilarFavoriteJobs(page, limit) {
+  const { data } = await requestJson(`/user/favorite-jobs/similar?page=${page}&limit=${limit}`, { auth: true })
+  return { jobs: (data?.jobs || []).map(normalizePublicJob), hasNext: data?.has_next === true }
 }
 
 export async function loadFavoriteIds() {
@@ -1361,11 +1378,7 @@ export async function loadFavoriteIds() {
     return favoriteIdsCache.ids
   }
 
-  const payload = await requestJson('/user/favorite-jobs', { auth: true })
-  const items = Array.isArray(payload?.data?.jobs)
-    ? payload.data.jobs
-    : Array.isArray(payload?.data) ? payload.data : []
-  const ids = items.map((item) => item.job?._id || item.job?.id || item._id || item.id).filter(Boolean)
+  const ids = (await loadFavoriteRows()).map((item) => item.job_id).filter(Boolean)
   favoriteIdsCache = { token, time: Date.now(), ids }
   return ids
 }

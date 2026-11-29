@@ -13,8 +13,8 @@ import HomeSponsoredJobs from './components/home/HomeSponsoredJobs.jsx'
 import HomeCategoryShowcase from './components/home/HomeCategoryShowcase.jsx'
 import HomeCompaniesShowcase from './components/home/HomeCompaniesShowcase.jsx'
 import JobPromotionBadge from './components/home/JobPromotionBadge.jsx'
+import JobPagination from './components/JobPagination.jsx'
 import useActiveHomePromotions from './components/home/useActiveHomePromotions.js'
-import FloatingQuickActions from './components/home/FloatingQuickActions.jsx'
 import LocationSelect from './components/home/LocationSelect.jsx'
 import useCurrentUser from './hooks/useCurrentUser.js'
 import { useFavoriteStore } from './stores/useFavoriteStore.js'
@@ -67,16 +67,16 @@ function HomeCategories({ categories }) {
     <nav className="home-categories" aria-labelledby="home-category-title">
       <h2 id="home-category-title">Lĩnh vực tuyển dụng</h2>
       <ul>
-        {categories.map(({ id, name, label, children }) => (
+        {categories.map(({ id, label, children }) => (
           <li key={id}>
             {children.length ? (
               <details>
                 <summary>{label} <Icon>expand_more</Icon></summary>
-                <Link to={searchUrl({ category_id: id, category_name: name })}>Tất cả {label}</Link>
+                <Link to={searchUrl({ category_id: id, category_name: label })}>Tất cả {label}</Link>
                 {children.map((child) => <Link key={child.id} to={searchUrl({ category_id: child.id, category_name: child.name })}>{child.name}</Link>)}
               </details>
             ) : (
-              <Link to={searchUrl({ category_id: id, category_name: name })}>
+              <Link to={searchUrl({ category_id: id, category_name: label })}>
                 <span>{label}</span>
                 <Icon>chevron_right</Icon>
               </Link>
@@ -194,8 +194,8 @@ export default function App() {
   const offset = source === 'latest' ? ((page - 1) % 2) * PAGE_LIMIT : 0
   const visibleJobs = orderedJobs.slice(offset, offset + PAGE_LIMIT)
   const reduceHomeMotion = isReducedMotion && !ALLOW_PREVIEW_MOTION
-  const isRotating = !reduceHomeMotion && !isJobsFocused
-    && isJobsVisible && isDocumentVisible && !jobsQuery.isFetching && !jobsQuery.isError
+  // Reduced motion removes decorative movement, not automatic content rotation.
+  const isRotating = !isJobsFocused && isJobsVisible && isDocumentVisible && !jobsQuery.isFetching && !jobsQuery.isError
     && !pendingPage && !failedPage && totalPages > 1 && visibleJobs.length > 0
 
   useEffect(() => {
@@ -394,38 +394,16 @@ export default function App() {
               </div>
             )}
             {totalJobs > 0 && (
-              <nav className="home-pagination" aria-label="Phân trang việc làm">
-                <button
-                  type="button"
-                  aria-label="Trang việc làm trước"
-                  title="Trang trước"
-                  aria-disabled={page <= 1 || Boolean(pendingPage)}
-                  onClick={() => {
-                    if (page > 1 && !pendingPage) void changePage(page - 1)
-                  }}
-                ><Icon>chevron_left</Icon></button>
-                <p className="home-pagination-count" aria-live={isRotating ? 'off' : 'polite'} aria-atomic="true">
-                  <strong>{page}</strong><span> / {totalPages} trang</span>
-                </p>
-                <button
-                  type="button"
-                  aria-label="Trang việc làm tiếp theo"
-                  title="Trang tiếp theo"
-                  aria-disabled={page >= totalPages || Boolean(pendingPage)}
-                  onClick={() => {
-                    if (page < totalPages && !pendingPage) void changePage(page + 1)
-                  }}
-                ><Icon>chevron_right</Icon></button>
-              </nav>
+              <JobPagination page={page} totalPages={totalPages} onPageChange={changePage}
+                isBusy={Boolean(pendingPage)} live={isRotating ? 'off' : 'polite'} />
             )}
           </div>
         </section>
 
         <HomeSponsoredJobs />
         <HomeCategoryShowcase categories={showcaseCategories} />
-        <HomeCompaniesShowcase categories={showcaseCategories} />
+        <HomeCompaniesShowcase />
       </main>
-      <FloatingQuickActions isAuthenticated={session.isAuthenticated} />
       {favoriteError && (
         <div className="home-favorite-error" role="alert">
           <p>{favoriteError}</p>

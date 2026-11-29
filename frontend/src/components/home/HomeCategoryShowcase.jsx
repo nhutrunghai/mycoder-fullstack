@@ -22,7 +22,7 @@ const CATEGORY_VISUALS = {
 function categoryUrl(category) {
   const params = new URLSearchParams({
     category_id: category.id,
-    category_name: category.name,
+    category_name: CATEGORY_VISUALS[category.slug]?.title || category.name,
   })
   return `/search-jobs?${params}`
 }

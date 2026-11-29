@@ -1,0 +1,112 @@
+.job-category-nav__panel {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transform: perspective(900px) rotateX(-15deg) translateY(14px) scale(0.985);
+  transform-origin: top center;
+  will-change: opacity, transform;
+  transition:
+    opacity 180ms ease-in,
+    transform 220ms ease-in,
+    visibility 0s linear 220ms;
+}
+
+.job-category-nav.is-open .job-category-nav__panel {
+  visibility: visible;
+  pointer-events: auto;
+  opacity: 1;
+  transform: perspective(900px) rotateX(0deg) translateY(0) scale(1);
+  transition-delay: 0s;
+  transition-duration: 300ms, 400ms, 0s;
+  transition-timing-function:
+    cubic-bezier(0.25, 0.1, 0.25, 1),
+    cubic-bezier(0.25, 0.1, 0.25, 1),
+    linear;
+}
+
+.job-category-nav__chevron {
+  display: inline-block;
+  transform-origin: center;
+  transition:
+    color 180ms ease-in-out,
+    transform 240ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.job-category-nav.is-open .job-category-nav__chevron {
+  color: rgb(37 99 235);
+  transform: rotate(180deg);
+}
+
+.job-category-nav__detail {
+  will-change: opacity, transform;
+}
+
+.job-category-nav.is-open .job-category-nav__detail {
+  animation: job-category-detail-reveal 240ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.job-category-nav.is-open .job-category-nav__child {
+  animation: job-category-child-reveal 210ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.job-category-nav.is-open .job-category-nav__child:nth-child(2) {
+  animation-delay: 25ms;
+}
+
+.job-category-nav.is-open .job-category-nav__child:nth-child(3) {
+  animation-delay: 50ms;
+}
+
+.job-category-nav.is-open .job-category-nav__child:nth-child(4) {
+  animation-delay: 75ms;
+}
+
+.job-category-nav.is-open .job-category-nav__child:nth-child(5) {
+  animation-delay: 100ms;
+}
+
+.job-category-nav.is-open .job-category-nav__child:nth-child(6) {
+  animation-delay: 125ms;
+}
+
+@keyframes job-category-detail-reveal {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes job-category-child-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .job-category-nav__panel,
+  .job-category-nav__chevron {
+    transition: none;
+  }
+
+  .job-category-nav__panel,
+  .job-category-nav:hover .job-category-nav__panel,
+  .job-category-nav.is-open .job-category-nav__panel {
+    transform: none;
+  }
+
+  .job-category-nav__detail,
+  .job-category-nav__child {
+    animation: none;
+  }
+}

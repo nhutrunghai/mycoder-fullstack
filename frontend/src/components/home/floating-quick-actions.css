@@ -1,0 +1,67 @@
+.home-quick-actions {
+  --home-quick-blue: #2b59ff;
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  background: transparent;
+}
+
+.home-quick-action {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--home-quick-blue);
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 2px 13px #142e5524;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.home-quick-action:hover { color: #1f4bf1; background: #eef3ff; }
+.home-quick-action:focus-visible {
+  outline: 2px solid var(--home-quick-blue);
+  outline-offset: 2px;
+}
+.home-quick-heart { color: #dc3545; }
+.home-quick-heart:hover { color: #bd2130; background: #fff5f6; }
+.home-quick-action .material-symbols-outlined { font-size: 22px; }
+.home-quick-heart .material-symbols-outlined { font-variation-settings: 'FILL' 1; }
+.home-quick-count {
+  position: absolute; right: -3px; top: -4px;
+  min-width: 18px; padding-inline: 4px;
+  border-radius: var(--home-pill, 999px); background: #dc3545; color: white;
+  font-size: 10px; line-height: 16px; font-weight: 700; text-align: center;
+}
+.home-quick-contact { display: grid; border-radius: 12px; background: white; box-shadow: 0 2px 13px #142e5524; }
+.home-quick-labeled { height: 52px; gap: 2px; border-radius: 12px; box-shadow: none; font-weight: 650; font-size: 10px; }
+.home-quick-labeled > span:not(.material-symbols-outlined) { color: var(--home-quick-blue); }
+.home-quick-contact > a + a { border-top: 1px solid #eef2f7; }
+
+@media (max-width: 767px) {
+  body:has(.home-quick-actions):not(:has(.home-page)) {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+
+  .home-quick-actions {
+    inset: auto 0 0;
+    flex-direction: row;
+    justify-content: space-evenly;
+    padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+    background: white;
+    box-shadow: 0 -2px 12px #142e5512;
+  }
+
+  .home-quick-action { box-shadow: none; }
+  .home-quick-contact { display: contents; }
+  .home-quick-contact > a + a { border-top: 0; }
+  .home-quick-labeled { height: 44px; }
+}
