@@ -3,17 +3,18 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { getUserNotificationUnreadCount, subscribeUnreadNotificationCount } from '../api/notificationService.js'
 import useCurrentUser from '../hooks/useCurrentUser.js'
 import UserAvatar from './UserAvatar.jsx'
+import '../pages/dashboard.css'
 
 const candidateSections = [
   {
     items: [
       { key: 'home', icon: 'home', label: 'Trang chủ', to: '/' },
-      { key: 'dashboard', icon: 'dashboard', label: 'Dashboard', to: '/dashboard' },
-      { key: 'switch-role', icon: 'shield', label: 'Sang nhà tuyển dụng', to: '/employer-dashboard' },
+      { key: 'dashboard', icon: 'dashboard', label: 'Tổng quan', to: '/dashboard' },
+      { key: 'switch-role', icon: 'business_center', label: 'Sang nhà tuyển dụng', to: '/employer-dashboard' },
     ],
   },
   {
-    title: 'Quản lý Job',
+    title: 'Quản lý tìm việc',
     items: [
       { key: 'uploaded-cvs', icon: 'description', label: 'CV đã tải lên', to: '/uploaded-cvs' },
       { key: 'applied-jobs', icon: 'assignment_turned_in', label: 'Việc đã ứng tuyển', to: '/jobs' },
@@ -33,7 +34,7 @@ const employerSections = [
     items: [
       { key: 'home', icon: 'home', label: 'Trang chủ', to: '/' },
       { key: 'dashboard', icon: 'dashboard', label: 'Dashboard', to: '/employer-dashboard' },
-      { key: 'switch-role', icon: 'shield', label: 'Sang người dùng', to: '/dashboard' },
+      { key: 'switch-role', icon: 'person', label: 'Sang người dùng', to: '/dashboard' },
     ],
   },
   {
@@ -80,33 +81,61 @@ const roleSwitchToastByPath = {
 function RoleSwitchOverlay({ message }) {
   return (
     <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-slate-950/45 backdrop-blur-[2px]">
-      <div className="flex min-w-[240px] flex-col items-center rounded-3xl border border-white/20 bg-white/95 px-8 py-7 text-center shadow-2xl">
-        <div className="mb-4 h-12 w-12 animate-spin rounded-full border-4 border-blue-100 border-t-blue-600" />
-        <p className="text-sm font-extrabold text-slate-900">Đang chuyển chế độ</p>
-        <p className="mt-1 text-xs font-semibold text-slate-500">{message}</p>
+      <div className="flex min-w-[240px] flex-col items-center rounded-lg border border-white/20 bg-white px-8 py-7 text-center shadow-2xl">
+        <div className="mb-4 h-10 w-10 animate-spin rounded-full border-2 border-blue-100 border-t-blue-600" />
+        <p className="text-sm font-bold text-slate-900">Đang chuyển chế độ</p>
+        <p className="mt-1 text-xs font-medium text-slate-500">{message}</p>
       </div>
     </div>
   )
 }
 
-function SidebarSections({ sections, normalizedActiveKey, onNavigateClose, onRoleSwitch }) {
+function Brand({ isEmployerDashboard, onClick, isCandidate }) {
+  return (
+    <Link
+      to={isEmployerDashboard ? '/employer-dashboard' : '/dashboard'}
+      onClick={onClick}
+      className={isCandidate ? 'flex min-w-0 items-center gap-2.5 no-underline' : 'flex min-w-0 items-center gap-2.5'}
+    >
+      <span className={isCandidate ? 'candidate-dashboard-brand-mark' : 'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white'} aria-hidden="true">
+        <span className={isCandidate ? 'material-symbols-outlined text-[19px]' : 'material-symbols-outlined text-[20px]'}>code</span>
+      </span>
+      <span className="min-w-0">
+        <span className={isCandidate ? 'candidate-dashboard-brand-name block truncate' : 'block truncate text-[15px] font-extrabold tracking-[0.12em] text-blue-600'}>MYCODER</span>
+        <span className={isCandidate ? 'candidate-dashboard-brand-type block truncate' : 'block truncate text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400'}>
+          {isEmployerDashboard ? 'Tuyển dụng' : 'Ứng viên'}
+        </span>
+      </span>
+    </Link>
+  )
+}
+
+function SidebarSections({ sections, normalizedActiveKey, onNavigateClose, onRoleSwitch, useDashboardSkin }) {
   return (
     <>
       {sections.map((section) => (
-        <div key={section.title || 'main'} className="min-w-0">
-          {section.title ? <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">{section.title}</p> : null}
-          <div className="min-w-0 space-y-1">
+        <div key={section.title || 'main'} className={useDashboardSkin ? 'candidate-dashboard-nav__group' : 'min-w-0'}>
+          {section.title ? (
+            <p className={useDashboardSkin ? 'candidate-dashboard-nav__title' : 'px-3 pb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400'}>
+              {section.title}
+            </p>
+          ) : null}
+          <div className={useDashboardSkin ? 'space-y-0.5' : 'min-w-0 space-y-1'}>
             {section.items.map((item) => {
               const isActive = normalizedActiveKey === item.key
-              const rowClass = isActive
+              const isRoleSwitch = item.key === 'switch-role'
+              const candidateClass = isActive
+                ? 'candidate-dashboard-nav__item candidate-dashboard-nav__item--active'
+                : isRoleSwitch
+                  ? 'candidate-dashboard-nav__item candidate-dashboard-nav__item--switch'
+                  : 'candidate-dashboard-nav__item'
+              const employerClass = isActive
                 ? item.key === 'milestone'
                   ? 'bg-emerald-50 font-semibold text-emerald-600'
                   : 'bg-blue-500 font-semibold text-white'
-                : item.key === 'switch-role'
+                : isRoleSwitch
                   ? 'bg-emerald-50 font-bold text-emerald-500'
                   : 'font-semibold text-slate-500 hover:bg-slate-50'
-
-              const isRoleSwitch = item.key === 'switch-role'
 
               return (
                 <Link
@@ -121,19 +150,26 @@ function SidebarSections({ sections, normalizedActiveKey, onNavigateClose, onRol
                     onNavigateClose?.()
                   }}
                   state={
-                    item.key === 'switch-role' && item.to === '/employer-dashboard'
+                    isRoleSwitch && item.to === '/employer-dashboard'
                       ? { toast: { type: 'success', message: 'Đã chuyển sang chế độ nhà tuyển dụng.' } }
-                      : item.key === 'switch-role' && item.to === '/dashboard'
+                      : isRoleSwitch && item.to === '/dashboard'
                         ? { toast: { type: 'success', message: 'Đã chuyển sang chế độ người dùng.' } }
                         : undefined
                   }
-                  className={`box-border flex h-10 w-full max-w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg px-3 text-sm transition-colors ${rowClass}`}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={useDashboardSkin
+                    ? candidateClass
+                    : `box-border flex h-10 w-full max-w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg px-3 text-sm transition-colors ${employerClass}`}
                 >
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <span className="material-symbols-outlined shrink-0 text-[20px]">{item.icon}</span>
+                  <span className="flex min-w-0 flex-1 items-center gap-3">
+                    <span className="material-symbols-outlined shrink-0" aria-hidden="true">{item.icon}</span>
                     <span className="min-w-0 truncate">{item.label}</span>
-                  </div>
-                  {item.badge ? <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${toneClass(item.badgeTone)}`}>{item.badge}</span> : null}
+                  </span>
+                  {item.badge ? (
+                    <span className={useDashboardSkin ? 'candidate-dashboard-nav__badge' : `shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${toneClass(item.badgeTone)}`}>
+                      {item.badge}
+                    </span>
+                  ) : null}
                 </Link>
               )
             })}
@@ -156,7 +192,8 @@ export default function DashboardSidebar({ activeKey }) {
     pathname.startsWith('/employer-dashboard') ||
     pathname.startsWith('/employer-') ||
     pathname.startsWith('/employer/')
-
+  const isCandidate = !isEmployerDashboard
+  const useDashboardSkin = isCandidate && activeKey === 'dashboard'
   const baseSections = isEmployerDashboard ? employerSections : candidateSections
   const normalizedActiveKey = activeKeyAliases[activeKey] || activeKey
   const displayName = profile?.fullName || profile?.username || 'Tài khoản'
@@ -206,115 +243,110 @@ export default function DashboardSidebar({ activeKey }) {
     [baseSections, unreadCount]
   )
 
+  const navigation = (
+    <nav className={useDashboardSkin ? 'candidate-dashboard-nav flex-1 overflow-y-auto' : 'flex-1 space-y-4 overflow-y-auto'}>
+      <SidebarSections
+        sections={sections}
+        normalizedActiveKey={normalizedActiveKey}
+        onNavigateClose={() => setMobileOpen(false)}
+        onRoleSwitch={handleRoleSwitch}
+        useDashboardSkin={useDashboardSkin}
+      />
+    </nav>
+  )
+
+  const userBlock = (
+    <div className={useDashboardSkin ? 'candidate-dashboard-user' : 'mt-4 rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3 shadow-sm'}>
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <UserAvatar src={profile?.avatar} name={displayName} className={useDashboardSkin ? 'h-9 w-9' : 'h-11 w-11'} textClassName="text-xs" />
+        <div className="min-w-0">
+          <p className={useDashboardSkin ? 'candidate-dashboard-user__name' : 'truncate text-sm font-bold text-slate-900'}>{displayName}</p>
+          <p className={useDashboardSkin ? 'candidate-dashboard-user__meta' : 'truncate text-xs font-medium text-slate-500'}>{displaySubtext}</p>
+        </div>
+      </div>
+    </div>
+  )
+
   return (
     <>
-      <div className="sticky top-0 z-50 border-b border-slate-100 bg-white/95 backdrop-blur-md lg:hidden">
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700 transition hover:bg-slate-200"
-              aria-label="Mở menu"
-            >
-              <span className="material-symbols-outlined text-[24px]">menu</span>
-            </button>
-            <Link to={isEmployerDashboard ? '/employer-dashboard' : '/dashboard'} className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white">
-                <span className="material-symbols-outlined text-[20px]">code</span>
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-[15px] font-extrabold tracking-[0.12em] text-blue-600">MYCODER</span>
-                <span className="block truncate text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                  {isEmployerDashboard ? 'Tuyển dụng' : 'Ứng viên'}
-                </span>
-              </span>
-            </Link>
+      <div className={useDashboardSkin ? 'candidate-dashboard-mobile-bar flex items-center justify-between gap-3 lg:hidden' : 'sticky top-0 z-50 border-b border-slate-100 bg-white/95 backdrop-blur-md lg:hidden'}>
+        {useDashboardSkin ? (
+          <>
+            <div className="flex min-w-0 items-center gap-3">
+              <button type="button" onClick={() => setMobileOpen(true)} className="candidate-dashboard-mobile-button" aria-label="Mở menu">
+                <span className="material-symbols-outlined text-[21px]" aria-hidden="true">menu</span>
+              </button>
+              <Brand isEmployerDashboard={isEmployerDashboard} isCandidate />
+            </div>
+            <UserAvatar src={profile?.avatar} name={displayName} className="h-8 w-8" textClassName="text-[10px]" />
+          </>
+        ) : (
+          <div className="flex items-center justify-between gap-3 px-4 py-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setMobileOpen(true)}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700 transition hover:bg-slate-200"
+                aria-label="Mở menu"
+              >
+                <span className="material-symbols-outlined text-[24px]" aria-hidden="true">menu</span>
+              </button>
+              <Brand isEmployerDashboard={isEmployerDashboard} />
+            </div>
+            <div className="flex min-w-0 items-center gap-2 rounded-full bg-slate-50 px-2 py-1">
+              <UserAvatar src={profile?.avatar} name={displayName} className="h-8 w-8" textClassName="text-xs" />
+              <span className="max-w-[96px] truncate text-xs font-bold text-slate-700">{displayName}</span>
+            </div>
           </div>
-
-          <div className="flex min-w-0 items-center gap-2 rounded-full bg-slate-50 px-2 py-1">
-            <UserAvatar src={profile?.avatar} name={displayName} className="h-8 w-8" textClassName="text-xs" />
-            <span className="max-w-[96px] truncate text-xs font-bold text-slate-700">{displayName}</span>
-          </div>
-        </div>
+        )}
       </div>
 
       {mobileOpen ? (
         <div className="fixed inset-0 z-[100] lg:hidden">
           <button
             type="button"
-            className="absolute inset-0 bg-slate-950/45"
+            className={useDashboardSkin ? 'candidate-dashboard-sidebar-overlay absolute inset-0 border-0' : 'absolute inset-0 border-0 bg-slate-950/45'}
             onClick={() => setMobileOpen(false)}
             aria-label="Đóng menu"
           />
-          <aside className="relative flex h-full w-[82vw] max-w-[320px] flex-col border-r border-slate-100 bg-white px-4 py-5 shadow-2xl">
-            <div className="mb-5 flex items-center justify-between gap-3 px-1">
-              <Link to={isEmployerDashboard ? '/employer-dashboard' : '/dashboard'} onClick={() => setMobileOpen(false)} className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white">
-                  <span className="material-symbols-outlined text-[20px]">code</span>
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate text-[15px] font-extrabold tracking-[0.12em] text-blue-600">MYCODER</span>
-                  <span className="block truncate text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                    {isEmployerDashboard ? 'Tuyển dụng' : 'Ứng viên'}
-                  </span>
-                </span>
-              </Link>
+          <aside className={useDashboardSkin ? 'candidate-dashboard-sidebar-drawer' : 'relative flex h-full w-[82vw] max-w-[320px] flex-col border-r border-slate-100 bg-white px-4 py-5 shadow-2xl'}>
+            <div className={useDashboardSkin ? 'candidate-dashboard-sidebar__brand flex items-center justify-between gap-3' : 'mb-5 flex items-center justify-between gap-3 px-1'}>
+              <Brand isEmployerDashboard={isEmployerDashboard} onClick={() => setMobileOpen(false)} isCandidate={useDashboardSkin} />
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition hover:bg-slate-200"
+                className={useDashboardSkin ? 'candidate-dashboard-mobile-button' : 'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition hover:bg-slate-200'}
                 aria-label="Đóng menu"
               >
-                <span className="material-symbols-outlined text-[22px]">close</span>
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
               </button>
             </div>
-
-            <nav className="flex-1 space-y-4 overflow-y-auto">
-              <SidebarSections sections={sections} normalizedActiveKey={normalizedActiveKey} onNavigateClose={() => setMobileOpen(false)} onRoleSwitch={handleRoleSwitch} />
-            </nav>
-
-            <div className="mt-4 rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3 shadow-sm">
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <UserAvatar src={profile?.avatar} name={displayName} className="h-11 w-11" textClassName="text-sm" />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-slate-900">{displayName}</p>
-                  <p className="truncate text-xs font-medium text-slate-500">{displaySubtext}</p>
-                </div>
-              </div>
-            </div>
+            {navigation}
+            {userBlock}
           </aside>
         </div>
       ) : null}
 
-      <aside className="fixed left-0 top-0 z-50 hidden h-screen w-64 flex-col border-r border-slate-100 bg-white px-4 py-6 lg:flex">
-        <div className="mb-6 px-2">
-          <Link to={isEmployerDashboard ? '/employer-dashboard' : '/dashboard'} className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white">
-              <span className="material-symbols-outlined text-[20px]">code</span>
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate text-[15px] font-extrabold tracking-[0.12em] text-blue-600">MYCODER</span>
-              <span className="block truncate text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                {isEmployerDashboard ? 'Tuyển dụng' : 'Ứng viên'}
-              </span>
-            </span>
-          </Link>
-        </div>
-
-        <nav className="flex-1 space-y-4 overflow-y-auto">
-          <SidebarSections sections={sections} normalizedActiveKey={normalizedActiveKey} onRoleSwitch={handleRoleSwitch} />
-        </nav>
-
-        <div className="mt-4 rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3 shadow-sm">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <UserAvatar src={profile?.avatar} name={displayName} className="h-11 w-11" textClassName="text-sm" />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-slate-900">{displayName}</p>
-              <p className="truncate text-xs font-medium text-slate-500">{displaySubtext}</p>
+      <aside className={useDashboardSkin
+        ? 'candidate-dashboard-sidebar candidate-dashboard-sidebar--desktop fixed left-0 top-0 z-50 hidden h-screen flex-col lg:flex'
+        : 'fixed left-0 top-0 z-50 hidden h-screen w-64 flex-col border-r border-slate-100 bg-white px-4 py-6 lg:flex'}>
+        {useDashboardSkin ? (
+          <>
+            <div className="candidate-dashboard-sidebar__brand flex items-center">
+              <Brand isEmployerDashboard={isEmployerDashboard} isCandidate />
             </div>
-          </div>
-        </div>
+            {navigation}
+            {userBlock}
+          </>
+        ) : (
+          <>
+            <div className="mb-6 px-2">
+              <Brand isEmployerDashboard={isEmployerDashboard} />
+            </div>
+            {navigation}
+            {userBlock}
+          </>
+        )}
       </aside>
       {roleSwitchLoading ? <RoleSwitchOverlay message={roleSwitchLoading} /> : null}
     </>

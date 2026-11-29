@@ -826,6 +826,9 @@ export async function loadCandidateDashboardSnapshot() {
     summary: {
       totalApplied: Number(payload?.data?.pagination?.total || items.length),
       hired: items.filter((item) => getApplicationStatus(item) === 'hired').length,
+      pending: items.filter((item) =>
+        ['submitted', 'reviewing', 'shortlisted', 'interviewing'].includes(getApplicationStatus(item))
+      ).length,
     },
     recentActivities: sortedItems.slice(0, 5).map((item) => mapApplicationActivity(item)),
   }
