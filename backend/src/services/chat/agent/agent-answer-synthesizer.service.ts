@@ -49,10 +49,7 @@ export type AgentAnswerSynthesizerResult = {
   sources: AgentAnswerSource[]
 }
 
-export type AgentAnswerSynthesizerConfig = Pick<
-  RagChatRuntimeConfig,
-  'provider' | 'chat_model' | 'answer_context_limit'
->
+export type AgentAnswerSynthesizerConfig = Pick<RagChatRuntimeConfig, 'provider' | 'chat_model' | 'answer_context_limit'>
 
 type LlmGenerator = Pick<typeof llmService, 'generateJson' | 'generateText'>
 
@@ -271,8 +268,8 @@ function buildGroundedJobAnswer(message: string, steps: AgentAnswerPromptStep[])
     : isSelectionQuestion
       ? 'Các job được đánh giá theo tiêu chí người mới bắt đầu:'
       : detailedJobs.jobs.length === 1
-        ? 'Th\u00f4ng tin chi ti\u1ebft c\u1ee7a job:'
-        : `Th\u00f4ng tin chi ti\u1ebft c\u1ee7a ${detailedJobs.jobs.length} job trong danh s\u00e1ch:`
+      ? 'Th\u00f4ng tin chi ti\u1ebft c\u1ee7a job:'
+      : `Th\u00f4ng tin chi ti\u1ebft c\u1ee7a ${detailedJobs.jobs.length} job trong danh s\u00e1ch:`
   const sections: string[] = []
 
   if (isBeginnerQuestion(message) && detailedJobs.jobs.length > 1) {
@@ -306,26 +303,6 @@ function buildDeterministicToolAnswer(message: string, steps: AgentAnswerPromptS
     }
   }
 
-  /* eslint-disable no-irregular-whitespace */
-  /*
-  const searchData = getCompletedToolData(steps, 'search_jobs')
-  if (searchData && typeof searchData === 'object' && !Array.isArray(searchData)) {
-    const total = (searchData as { total?: unknown }).total
-    const page = (searchData as { page?: unknown }).page
-    const totalPages = (searchData as { total_pages?: unknown }).total_pages
-    if (total === 0) {
-      return 'Hiện chưa tìm thấy công việc phù hợp với yêu cầu của bạn.'
-    }
-  }
-
-    if (typeof total === 'number' && typeof page === 'number' && typeof totalPages === 'number') {
-      return `TÃ¬m tháº¥y ${total} cÃ´ng viá»‡c phÃ¹ há»£p. ÄÃ¢y lÃ  trang ${page}/${totalPages}; hÃ£y há»i "xem tiáº¿p" Ä‘á»ƒ xem trang sau.`
-    }
-  }
-
-  const searchData = getCompletedToolData(steps, 'search_jobs')
-  */
-  /* eslint-enable no-irregular-whitespace */
   const searchData = getCompletedToolData(steps, 'search_jobs')
   if (isRecord(searchData)) {
     const total = searchData.total
@@ -378,16 +355,14 @@ export class AgentAnswerSynthesizerService {
 
     if (plan.status === 'ready' && plan.answer_mode === 'model_knowledge') {
       try {
-        const answer = (
-          await this.llm.generateText({
-            provider: config?.provider || env.LLM_PROVIDER,
-            model: config?.chat_model || env.LLM_MODEL_CHAT,
-            prompt: buildModelKnowledgeAnswerPrompt({
-              message,
-              conversation_context: conversationContext
-            })
+        const answer = (await this.llm.generateText({
+          provider: config?.provider || env.LLM_PROVIDER,
+          model: config?.chat_model || env.LLM_MODEL_CHAT,
+          prompt: buildModelKnowledgeAnswerPrompt({
+            message,
+            conversation_context: conversationContext
           })
-        )
+        }))
           .trim()
           .slice(0, 4_000)
 
@@ -414,8 +389,7 @@ export class AgentAnswerSynthesizerService {
       successfulSteps.length === 0
     ) {
       return {
-        answer:
-          'Hiện tôi chưa có đủ dữ liệu đáng tin cậy để trả lời yêu cầu này. Vui lòng thử lại hoặc cung cấp thêm thông tin.',
+        answer: 'Hiện tôi chưa có đủ dữ liệu đáng tin cậy để trả lời yêu cầu này. Vui lòng thử lại hoặc cung cấp thêm thông tin.',
         sources: []
       }
     }
@@ -456,8 +430,7 @@ export class AgentAnswerSynthesizerService {
       }
     } catch {
       return {
-        answer:
-          'Tôi chưa thể tổng hợp câu trả lời đáng tin cậy từ dữ liệu hiện có. Vui lòng thử lại hoặc cung cấp thêm thông tin.',
+        answer: 'Tôi chưa thể tổng hợp câu trả lời đáng tin cậy từ dữ liệu hiện có. Vui lòng thử lại hoặc cung cấp thêm thông tin.',
         sources
       }
     }
