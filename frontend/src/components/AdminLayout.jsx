@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { adminLogout } from '../api/adminService.js'
+import MycoderBrand from './MycoderBrand.jsx'
 
 const navGroups = [
   {
@@ -69,17 +70,7 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
       >
         <div className="admin-brand-block shrink-0 border-b border-white/10 px-3.5 py-3.5">
           <Link to="/admin/dashboard" className="admin-brand-link group flex items-center gap-3 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/[0.05]">
-            <span className="admin-brand-mark relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#314047] text-teal-200 ring-1 ring-white/10">
-              <span className="text-[19px] font-black tracking-[-0.08em]">M<span className="text-teal-400">.</span></span>
-              <span className="absolute -bottom-1 -right-1 h-2.5 w-2.5 rounded-full border-2 border-[#202b30] bg-teal-400" />
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate text-[13px] font-extrabold tracking-[0.2em] text-white">MYCODER</span>
-              <span className="mt-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#9eb0ae]">
-                <span className="h-1 w-1 rounded-full bg-teal-400" />
-                Admin operations
-              </span>
-            </span>
+            <MycoderBrand role="Admin operations" tone="dark" className="admin-brand" />
           </Link>
         </div>
 
@@ -122,8 +113,8 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
         <div className="shrink-0 border-t border-white/10 p-3">
           <div className="admin-account-card rounded-lg border border-white/10 bg-[#26343a] p-3 shadow-[0_14px_30px_-24px_rgba(0,0,0,0.8)]">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-500/15 text-[17px] font-black tracking-[-0.08em] text-teal-200 ring-1 ring-teal-300/10">
-                M<span className="text-teal-400">.</span>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-500/15 text-teal-200 ring-1 ring-teal-300/10" aria-hidden="true">
+                <span className="material-symbols-outlined text-[19px]">code</span>
               </span>
               <span className="min-w-0">
                 <span className="block truncate text-[13px] font-extrabold text-[#f4f8f7]">Quản trị viên</span>

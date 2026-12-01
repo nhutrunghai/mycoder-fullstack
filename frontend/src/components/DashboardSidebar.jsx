@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { getUserNotificationUnreadCount, subscribeUnreadNotificationCount } from '../api/notificationService.js'
 import useCurrentUser from '../hooks/useCurrentUser.js'
 import UserAvatar from './UserAvatar.jsx'
+import MycoderBrand from './MycoderBrand.jsx'
 import '../pages/dashboard.css'
 
 const candidateSections = [
@@ -97,15 +98,10 @@ function Brand({ isEmployerDashboard, onClick, isCandidate }) {
       onClick={onClick}
       className={isCandidate ? 'flex min-w-0 items-center gap-2.5 no-underline' : 'flex min-w-0 items-center gap-2.5'}
     >
-      <span className={isCandidate ? 'candidate-dashboard-brand-mark' : 'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white'} aria-hidden="true">
-        <span className={isCandidate ? 'material-symbols-outlined text-[19px]' : 'material-symbols-outlined text-[20px]'}>code</span>
-      </span>
-      <span className="min-w-0">
-        <span className={isCandidate ? 'candidate-dashboard-brand-name block truncate' : 'block truncate text-[15px] font-extrabold tracking-[0.12em] text-blue-600'}>MYCODER</span>
-        <span className={isCandidate ? 'candidate-dashboard-brand-type block truncate' : 'block truncate text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400'}>
-          {isEmployerDashboard ? 'Tuyển dụng' : 'Ứng viên'}
-        </span>
-      </span>
+      <MycoderBrand
+        role={isEmployerDashboard ? 'Tuyển dụng' : 'Ứng viên'}
+        className={isCandidate ? 'candidate-dashboard-brand' : 'dashboard-brand'}
+      />
     </Link>
   )
 }
