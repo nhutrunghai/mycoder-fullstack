@@ -2,9 +2,10 @@ import ElasticsearchConfig from '~/configs/elasticsearch.config'
 import env from '~/configs/env.config'
 import { JobModerationStatus, JobStatus } from '~/constants/enums'
 import { SEARCH_CANDIDATE_LIMIT, SearchHit, SearchPublicJobsParams } from './job-search.type'
+import { buildVietnameseInsensitivePattern } from './location-pattern.util'
 
 class LexicalJobSearchService {
-  async search(params: SearchPublicJobsParams): Promise<SearchHit[]> {
+  async search(params: SearchPublicJobsParams, candidateLimit = SEARCH_CANDIDATE_LIMIT): Promise<SearchHit[]> {
     const queryText = params.q?.trim() || ''
     const boolQuery: {
       must?: object[]
@@ -18,7 +19,10 @@ class LexicalJobSearchService {
         {
           multi_match: {
             query: queryText,
-            fields: ['title^4', 'skills^3', 'category_names^2', 'description', 'requirements', 'benefits']
+            fields:
+              params.search_in === 'title'
+                ? ['title']
+                : ['title^4', 'skills^3', 'category_names^2', 'description', 'requirements', 'benefits']
           }
         }
       ]
@@ -26,7 +30,7 @@ class LexicalJobSearchService {
 
     const response = await ElasticsearchConfig.getInstance().search({
       index: env.PUBLIC_JOBS_SEARCH_INDEX,
-      size: SEARCH_CANDIDATE_LIMIT,
+      size: candidateLimit,
       query: {
         bool: boolQuery
       },
@@ -48,7 +52,15 @@ class LexicalJobSearchService {
     ]
 
     if (params.location) {
-      filters.push({ term: { location: params.location } })
+      const locationPattern = buildVietnameseInsensitivePattern(params.location)
+      filters.push({
+        regexp: {
+          location: {
+            value: `.*${locationPattern}.*`,
+            case_insensitive: true
+          }
+        }
+      })
     }
 
     if (params.job_type) {
@@ -61,6 +73,36 @@ class LexicalJobSearchService {
 
     if (params.category_id) {
       filters.push({ term: { category_ids: params.category_id } })
+    }
+
+    if (params.posted_within_days) {
+      filters.push({
+        range: {
+          published_at: {
+            gte: new Date(Date.now() - params.posted_within_days * 24 * 60 * 60 * 1000).toISOString()
+          }
+        }
+      })
+    }
+
+    if (params.salary_band === 'under-15') {
+      filters.push({ range: { 'salary.max': { lte: 15000000 } } })
+    } else if (params.salary_band === '15-to-25') {
+      filters.push({ range: { 'salary.max': { gte: 15000000 } } })
+      filters.push({ range: { 'salary.min': { lte: 25000000 } } })
+    } else if (params.salary_band === '25-plus') {
+      filters.push({ range: { 'salary.max': { gte: 25000000 } } })
+    }
+
+    if (params.salary) {
+      if (params.salary.operator === 'contains_point') {
+        filters.push({ range: { 'salary.min': { lte: params.salary.value } } })
+        filters.push({ range: { 'salary.max': { gte: params.salary.value } } })
+      } else if (params.salary.operator === 'min_gte') {
+        filters.push({ range: { 'salary.min': { gte: params.salary.value } } })
+      } else {
+        filters.push({ range: { 'salary.max': { lte: params.salary.value } } })
+      }
     }
 
     return filters

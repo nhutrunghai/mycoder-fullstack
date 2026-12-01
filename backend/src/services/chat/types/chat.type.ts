@@ -1,6 +1,6 @@
 import { ObjectId } from 'mongodb'
 import { ChatIntent } from '~/constants/chat-intent'
-import { ResumeStatus } from '~/constants/enums'
+import { JobLevel, JobType, ResumeStatus } from '~/constants/enums'
 
 export type JobChatSource = {
   type: 'job'
@@ -37,6 +37,43 @@ export type ChatSessionTurn = {
   sources?: ChatSource[]
 }
 
+export type SearchContextStatus = 'active' | 'superseded' | 'expired'
+
+export type SearchContextFilters = {
+  location?: string
+  job_type?: JobType
+  level?: JobLevel
+  category_id?: string
+  salary?: {
+    operator: 'contains_point' | 'min_gte' | 'max_lte'
+    value: number
+    currency: 'VND' | 'USD'
+  }
+}
+
+export type SearchContext = {
+  context_id: string
+  label: string
+  query: string
+  filters: SearchContextFilters
+  job_ids: string[]
+  page: number
+  limit: number
+  total: number
+  total_pages: number
+  created_at: Date
+  updated_at: Date
+  status: SearchContextStatus
+}
+
+export type PendingAgentRequest = {
+  tool: 'search_jobs' | 'count_jobs'
+  arguments: Record<string, unknown>
+  missing_fields: string[]
+  goal: string
+  created_at: Date
+}
+
 export type ChatSessionDocument = {
   _id?: ObjectId
   user_id?: ObjectId
@@ -44,6 +81,8 @@ export type ChatSessionDocument = {
   turns: ChatSessionTurn[]
   last_intent?: ChatIntent
   last_retrieved_job_ids: string[]
+  search_contexts?: SearchContext[]
+  pending_agent_request?: PendingAgentRequest | null
   created_at: Date
   updated_at: Date
 }

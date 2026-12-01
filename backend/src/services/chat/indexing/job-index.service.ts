@@ -20,6 +20,10 @@ export interface PublicJobSearchDocument {
   category_names: string[]
   category_slugs: string[]
   skills: string[]
+  salary: {
+    min?: number
+    max?: number
+  }
   status: string
   moderation_status: string
   published_at?: Date
@@ -60,6 +64,10 @@ class JobIndexService {
       category_names: categoryNames,
       category_slugs: categorySlugs,
       skills,
+      salary: {
+        min: job.salary?.min,
+        max: job.salary?.max
+      },
       status: job.status || '',
       moderation_status: job.moderation_status || '',
       published_at: job.published_at,

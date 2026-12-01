@@ -8,7 +8,9 @@ import {
   ChatSessionDocument,
   ChatSessionSummary,
   ChatSessionTurnRole,
-  ChatSource
+  ChatSource,
+  PendingAgentRequest,
+  SearchContext
 } from '~/services/chat/types/chat.type'
 import ChatSession from '~/models/schema/client/chatSessions.schema'
 import { StatusCodes } from 'http-status-codes'
@@ -66,13 +68,25 @@ class SessionService {
     )
   }
 
-  async saveState(sessionId: ObjectId, payload: { lastIntent: ChatIntent; jobIds: string[] }) {
+  async saveState(
+    sessionId: ObjectId,
+    payload: {
+      lastIntent: ChatIntent
+      jobIds: string[]
+      searchContexts?: SearchContext[]
+      pendingAgentRequest?: PendingAgentRequest | null
+    }
+  ) {
     await databaseService.chatSessions.updateOne(
       { _id: sessionId },
       {
         $set: {
           last_intent: payload.lastIntent,
           last_retrieved_job_ids: payload.jobIds,
+          ...(payload.searchContexts ? { search_contexts: payload.searchContexts } : {}),
+          ...(payload.pendingAgentRequest !== undefined
+            ? { pending_agent_request: payload.pendingAgentRequest || null }
+            : {}),
           updated_at: new Date()
         }
       }
