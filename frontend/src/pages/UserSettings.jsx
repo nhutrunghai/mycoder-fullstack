@@ -136,6 +136,7 @@ export default function UserSettings() {
                         {setting?.is_verified ? 'Đã xác minh' : 'Chưa xác minh'}
                       </span>
                     </p>
+                    <p className="mt-1 text-xs text-slate-500">Email hiện chỉ hỗ trợ xác minh lại; chức năng đổi email chưa được API hỗ trợ.</p>
                   </div>
                   <button type="button" onClick={handleResendMail} className="user-settings-secondary inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 text-[13px] font-semibold text-slate-700">
                     Gửi lại email
