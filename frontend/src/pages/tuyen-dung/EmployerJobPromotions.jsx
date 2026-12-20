@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Toast from '../../components/Toast.jsx'
-import DashboardSidebar from '../../components/DashboardSidebar.jsx'
-import EmployerTopBar from '../../components/EmployerTopBar.jsx'
 import { formatCurrencyVi as formatMoney, formatDateTimeVi as formatDateTime } from '../../utils/formatters.js'
 import {
   getPromotionDurationDays,
@@ -56,12 +54,12 @@ export default function EmployerJobPromotions() {
   const canGoNext = Number(pagination.page) < Number(pagination.total_pages || 1)
 
   return (
-    <div className="dashboard-copy-font min-h-screen bg-[#F9FAFB] text-slate-900">
+    <div className="employer-dashboard-page">
       <Toast toast={toast} onClose={() => setToast(null)} />
-      <DashboardSidebar activeKey="job-promotions" />
 
-      <main className="min-h-screen bg-[#F9FAFB] lg:ml-64">
-        <EmployerTopBar />
+
+      <div>
+
 
         <div className="space-y-4 px-4 py-5 lg:px-6 lg:py-8">
           <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-4">
@@ -194,7 +192,7 @@ export default function EmployerJobPromotions() {
             </div>
           </section>
         </div>
-      </main>
+      </div>
     </div>
   )
 }

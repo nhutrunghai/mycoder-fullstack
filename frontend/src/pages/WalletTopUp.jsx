@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
 import DashboardSidebar from '../components/DashboardSidebar.jsx'
+import CandidateDashboardHeader from '../components/CandidateDashboardHeader.jsx'
+import useDashboardTheme from '../hooks/useDashboardTheme.js'
 import Toast from '../components/Toast.jsx'
 import {
   createTopUpOrder,
@@ -13,6 +14,7 @@ import {
   validateTopUpAmount,
 } from '../api/walletService.js'
 import { queryKeys } from '../lib/queryKeys.js'
+import './wallet-top-up.css'
 
 const POLL_INTERVAL_MS = 7000
 const BANK_CODE_FALLBACK = 'BIDV'
@@ -84,14 +86,30 @@ function mapTopUpStatus(status) {
   if (status === 'paid') return { label: '\u0110\u00e3 thanh to\u00e1n', className: 'bg-emerald-100 text-emerald-700' }
   if (status === 'expired') return { label: '\u0110\u00e3 qu\u00e1 h\u1ea1n', className: 'bg-rose-100 text-rose-700' }
   if (status === 'cancelled') return { label: '\u0110\u00e3 h\u1ee7y', className: 'bg-slate-100 text-slate-600' }
-  return { label: '\u0110ang ch\u1edd thanh to\u00e1n', className: 'bg-amber-100 text-amber-700' }
+  if (status === 'failed') return { label: 'Thanh to\u00e1n th\u1ea5t b\u1ea1i', className: 'bg-rose-100 text-rose-700' }
+  if (status === 'pending') return { label: '\u0110ang ch\u1edd thanh to\u00e1n', className: 'bg-amber-100 text-amber-700' }
+  return { label: 'Ch\u01b0a x\u00e1c \u0111\u1ecbnh', className: 'bg-slate-100 text-slate-600' }
 }
 
 function mapTransactionStatus(status) {
   if (status === 'succeeded') return 'Th\u00e0nh c\u00f4ng'
   if (status === 'failed') return 'Th\u1ea5t b\u1ea1i'
   if (status === 'pending') return '\u0110ang x\u1eed l\u00fd'
+  if (status === 'cancelled') return '\u0110\u00e3 h\u1ee7y'
   return status || '\u0110ang c\u1eadp nh\u1eadt'
+}
+
+function mapTransactionType(type) {
+  if (type === 'top_up') return 'N\u1ea1p ti\u1ec1n'
+  if (type === 'promotion_purchase') return 'D\u1ecbch v\u1ee5 v\u00ed'
+  if (type === 'refund') return 'Ho\u00e0n ti\u1ec1n'
+  if (type === 'adjustment') return '\u0110i\u1ec1u ch\u1ec9nh'
+  return 'Giao d\u1ecbch v\u00ed'
+}
+
+function compactTransactionId(id) {
+  const value = String(id || '')
+  return value ? `#${value.slice(-8).toUpperCase()}` : '\u2014'
 }
 
 function normalizeSession(data) {
@@ -107,7 +125,8 @@ function normalizeSession(data) {
   }
 }
 
-export default function WalletTopUp() {
+export default function WalletTopUp({ embedded = false }) {
+  const [darkMode, setDarkMode] = useDashboardTheme(!embedded)
   const queryClient = useQueryClient()
   const [amount, setAmount] = useState('')
   const [amountError, setAmountError] = useState('')
@@ -135,15 +154,16 @@ export default function WalletTopUp() {
   const createOrderMutation = useMutation({
     mutationFn: createTopUpOrder,
   })
-  const wallet = walletQuery.data || null
   const transactions = transactionsQuery.data?.transactions || []
+  const wallet = walletQuery.data || null
+  const pendingAmount = order?.status === 'pending' ? Number(order.amount || payment?.amount || 0) : 0
   const pagination = transactionsQuery.data?.pagination || {
     page: transactionPage,
     limit: 8,
     total: 0,
     total_pages: 1,
   }
-  const loading = walletQuery.isPending || transactionsQuery.isPending || transactionsQuery.isFetching
+  const loading = transactionsQuery.isPending || transactionsQuery.isFetching
   const creating = createOrderMutation.isPending
 
   useEffect(() => {
@@ -207,7 +227,7 @@ export default function WalletTopUp() {
   }, [order, orderCode, payment, refreshWalletAndHistory, session])
 
   useEffect(() => {
-    if (!orderCode || order?.status === 'paid') return undefined
+    if (!orderCode || order?.status !== 'pending') return undefined
 
     checkOrderStatus({ silent: true })
     const intervalId = window.setInterval(() => {
@@ -292,32 +312,75 @@ export default function WalletTopUp() {
     setTransactionPage(nextPage)
   }
 
-  return (
-    <div className="wallet-top-up min-h-screen bg-[#f6f8fb] text-slate-900">
+  const content = (
+    <>
       <Toast toast={toast} onClose={() => setToast(null)} />
-      <DashboardSidebar activeKey="wallet" />
-      <main className="min-h-screen p-4 lg:ml-64 lg:p-5">
-        <header className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <Link to="/dashboard" className="rounded-md p-1.5 text-slate-600 transition hover:bg-slate-100">
-              <span className="material-symbols-outlined !text-[20px]">arrow_back</span>
-            </Link>
-            <div>
-              <h1 className="text-[26px] font-semibold text-slate-900 sm:text-[31px]">{'N\u1ea1p ti\u1ec1n v\u00ed'}</h1>
-              <p className="text-sm font-medium text-slate-500">{'T\u1ea1o l\u1ec7nh n\u1ea1p, qu\u00e9t QR v\u00e0 theo d\u00f5i tr\u1ea1ng th\u00e1i t\u1ef1 \u0111\u1ed9ng.'}</p>
-            </div>
-          </div>
-          <div className="rounded-2xl border border-blue-100 bg-white px-4 py-3 shadow-sm">
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-400">{'S\u1ed1 d\u01b0 hi\u1ec7n t\u1ea1i'}</p>
-            <p className="mt-1 text-2xl font-extrabold text-blue-600">{formatMoney(wallet?.balance)}</p>
-          </div>
-        </header>
+        <div className="candidate-dashboard-main--wallet wallet-top-up__content">
 
-        <section className="grid gap-4 xl:grid-cols-[420px_1fr]">
-          <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="mb-4 flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
-                <span className="material-symbols-outlined">account_balance_wallet</span>
+        <section className="wallet-top-up__overview">
+          <article className="wallet-panel wallet-balance-panel">
+            <div className="wallet-balance-panel__top">
+              <div className="wallet-balance-panel__label">
+                <span className="wallet-icon-tile"><span className="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span></span>
+                <span>Ví của bạn</span>
+              </div>
+              <span className={`wallet-status${wallet?.status === 'locked' ? ' wallet-status--locked' : ''}`}>
+                <span aria-hidden="true" />
+                {wallet?.status === 'locked'
+                  ? 'Đang khóa'
+                  : walletQuery.isPending
+                    ? 'Đang tải'
+                    : walletQuery.isError
+                      ? 'Chưa xác định'
+                      : 'Khả dụng'}
+              </span>
+            </div>
+            <p className="wallet-balance-panel__caption">Số dư hiện tại</p>
+            <p className="wallet-balance-panel__amount">
+              {walletQuery.isPending ? '...' : walletQuery.isError ? '—' : formatMoney(wallet?.balance)}
+            </p>
+            <div className="wallet-balance-panel__meta">
+              <span><i aria-hidden="true" />Đang chờ: <strong>{formatMoney(pendingAmount)}</strong></span>
+              <span aria-hidden="true">•</span>
+              <span>Mã lệnh: <strong>{orderCode || 'Chưa có'}</strong></span>
+            </div>
+            <div className="wallet-balance-panel__footer">
+              <span className="material-symbols-outlined" aria-hidden="true">payments</span>
+              Sẵn sàng thanh toán các dịch vụ và tiện ích trên MYCODER
+            </div>
+          </article>
+
+          <article className="wallet-panel wallet-benefits-panel">
+            <div className="wallet-benefits-panel__heading">
+              <h2>Tiện ích &amp; Dịch vụ hỗ trợ từ Ví MYCODER</h2>
+              <span>Tiện ích</span>
+            </div>
+            <div className="wallet-benefits">
+              <div className="wallet-benefit">
+                <span className="wallet-benefit__icon material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+                <span><strong>Đẩy hồ sơ ưu tiên</strong><small>Tăng cơ hội tiếp cận nhà tuyển dụng IT</small></span>
+              </div>
+              <div className="wallet-benefit">
+                <span className="wallet-benefit__icon material-symbols-outlined" aria-hidden="true">task</span>
+                <span><strong>Mở khóa mẫu CV cao cấp</strong><small>Sử dụng kho mẫu CV chuyên nghiệp</small></span>
+              </div>
+              <div className="wallet-benefit">
+                <span className="wallet-benefit__icon material-symbols-outlined" aria-hidden="true">bolt</span>
+                <span><strong>Dịch vụ ứng tuyển nhanh</strong><small>Nộp đơn nhanh không cần điền lại thông tin</small></span>
+              </div>
+            </div>
+            <div className="wallet-security-note">
+              <span className="material-symbols-outlined" aria-hidden="true">verified_user</span>
+              An toàn <b>•</b> Tự động đối soát <b>•</b> Miễn phí giao dịch
+            </div>
+          </article>
+        </section>
+
+        <section className="wallet-top-up__main">
+          <article className="wallet-panel wallet-create-panel">
+            <div className="wallet-section-heading">
+              <span className="wallet-icon-tile">
+                <span className="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span>
               </span>
               <div>
                 <h2 className="text-lg font-extrabold text-slate-900">{'T\u1ea1o l\u1ec7nh n\u1ea1p'}</h2>
@@ -325,34 +388,34 @@ export default function WalletTopUp() {
               </div>
             </div>
 
-            <form onSubmit={handleCreateOrder} className="space-y-4">
+            <form onSubmit={handleCreateOrder} className="wallet-top-up-form">
               <label className="block">
-                <span className="text-sm font-bold text-slate-700">{'S\u1ed1 ti\u1ec1n n\u1ea1p'}</span>
-                <div className="wallet-amount-control mt-2 flex items-center border border-slate-200 bg-slate-50 px-3 py-2.5 focus-within:border-blue-400 focus-within:bg-white">
+                  <span className="wallet-field-label">{'S\u1ed1 ti\u1ec1n mu\u1ed1n n\u1ea1p (VND)'}</span>
+                <div className="wallet-amount-control">
                   <input
                     value={amount}
                     onChange={handleAmountChange}
                     inputMode="numeric"
                     placeholder={'V\u00ed d\u1ee5: 100000'}
-                    className="wallet-amount-input min-w-0 flex-1 bg-transparent text-base font-bold text-slate-900 outline-none placeholder:text-slate-400"
+                    className="wallet-amount-input"
                   />
-                  <span className="text-sm font-extrabold text-slate-500">VND</span>
+                  <span>VND</span>
                 </div>
                 {amountError && <span className="mt-2 block text-sm font-semibold text-rose-600">{amountError}</span>}
               </label>
 
-              <div className="grid grid-cols-3 gap-2">
-                {[50000, 100000, 200000].map((quickAmount) => (
+              <div className="wallet-quick-amounts">
+                {[50000, 100000, 200000, 500000].map((quickAmount) => (
                   <button
                     key={quickAmount}
                     type="button"
+                    aria-pressed={amount === String(quickAmount)}
                     onClick={() => {
                       setAmount(String(quickAmount))
                       setAmountError('')
                     }}
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
                   >
-                    {formatMoney(quickAmount).replace(/\s?₫/, '')}
+                    {quickAmount.toLocaleString('vi-VN')} đ
                   </button>
                 ))}
               </div>
@@ -360,7 +423,7 @@ export default function WalletTopUp() {
               <button
                 type="submit"
                 disabled={creating}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-4 py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-500/20 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
+                className="wallet-primary-button"
               >
                 <span className="material-symbols-outlined !text-[19px]">{creating ? 'progress_activity' : 'add_card'}</span>
                 {creating ? '\u0110ang t\u1ea1o l\u1ec7nh...' : 'T\u1ea1o l\u1ec7nh n\u1ea1p'}
@@ -368,38 +431,43 @@ export default function WalletTopUp() {
             </form>
 
             {session && (
-              <div className="mt-4 rounded-2xl border border-amber-100 bg-amber-50 p-3">
-                <p className="text-sm font-bold text-amber-800">{'C\u00f3 phi\u00ean n\u1ea1p \u0111ang l\u01b0u'}</p>
-                <p className="mt-1 text-sm leading-6 text-amber-700">
-                  {'N\u1ebfu b\u1ea1n r\u1eddi trang r\u1ed3i quay l\u1ea1i, h\u1ec7 th\u1ed1ng v\u1eabn gi\u1eef m\u00e3 \u0111\u01a1n g\u1ea7n nh\u1ea5t v\u00e0 ti\u1ebfp t\u1ee5c ki\u1ec3m tra tr\u1ea1ng th\u00e1i.'}
-                </p>
+              <div className="wallet-pending-alert" role="status">
+                <span className="material-symbols-outlined" aria-hidden="true">{order?.status === 'pending' ? 'schedule' : 'info'}</span>
+                <span>
+                  <strong>{order?.status === 'pending' ? 'Đang có lệnh nạp chờ thanh toán' : `Lệnh nạp ${status.label.toLowerCase()}`}</strong>
+                  <small>
+                    {order?.status === 'pending'
+                      ? `Bạn có một lệnh nạp ${formatMoney(pendingAmount)} chưa hoàn tất. Vui lòng quét mã QR hoặc chuyển khoản theo thông tin bên phải.`
+                      : 'Phiên nạp gần nhất được lưu để tiếp tục kiểm tra trạng thái.'}
+                  </small>
+                </span>
               </div>
             )}
           </article>
 
-          <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-lg font-extrabold text-slate-900">{'Th\u00f4ng tin chuy\u1ec3n kho\u1ea3n'}</h2>
-                <p className="text-sm font-medium text-slate-500">{'Kh\u00f4ng c\u1ea7n x\u00e1c nh\u1eadn th\u1ee7 c\u00f4ng. Backend s\u1ebd \u0111\u1ed1i so\u00e1t v\u00e0 c\u1eadp nh\u1eadt v\u00ed.'}</p>
-              </div>
-              {order && <span className={`w-fit rounded-full px-3 py-1 text-xs font-extrabold ${status.className}`}>{status.label}</span>}
-            </div>
-
+          <article className="wallet-panel wallet-payment-panel">
             {order ? (
-              <div className="grid gap-4 lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)]">
-                <div className="rounded-[2rem] border border-blue-100 bg-gradient-to-br from-blue-50 via-white to-slate-50 p-4 shadow-sm">
+              <div className="wallet-payment-layout">
+                <section className="wallet-qr-card" aria-label="Quét mã VietQR">
+                  <h3>Quét mã VietQR</h3>
+                  <div className="wallet-qr-card__body">
                   {qrSrc ? (
-                    <img src={qrSrc} alt={'QR thanh to\u00e1n n\u1ea1p ti\u1ec1n'} className="aspect-square w-full rounded-[1.5rem] bg-white object-contain p-2 shadow-inner" />
+                    <img src={qrSrc} alt={'QR thanh to\u00e1n n\u1ea1p ti\u1ec1n'} />
                   ) : (
-                    <div className="flex aspect-square w-full items-center justify-center rounded-[1.5rem] border border-dashed border-slate-300 bg-white text-center text-sm font-semibold text-slate-500">
+                    <div className="wallet-qr-card__empty">
                       {'Ch\u01b0a c\u00f3 QR thanh to\u00e1n'}
                     </div>
                   )}
-                  <p className="mt-3 text-center text-xs font-bold uppercase tracking-[0.14em] text-blue-500">{'Qu\u00e9t QR \u0111\u1ec3 chuy\u1ec3n kho\u1ea3n'}</p>
-                </div>
+                  </div>
+                  <p>Mở ứng dụng ngân hàng và quét mã để điền thông tin tự động</p>
+                </section>
 
-                <div className="space-y-2">
+                <section className="wallet-transfer-panel" aria-labelledby="wallet-transfer-heading">
+                  <div className="wallet-transfer-panel__heading">
+                    <h3 id="wallet-transfer-heading">Chuyển khoản thủ công</h3>
+                    <span className={`wallet-order-status ${status.className}`}>{status.label}</span>
+                  </div>
+                  <div className="wallet-transfer-rows">
                   <PaymentInfoRow label={'Ng\u00e2n h\u00e0ng'} value={payment?.bank_name || '\u0110ang c\u1eadp nh\u1eadt'} />
                   <PaymentInfoRow
                     label={'S\u1ed1 t\u00e0i kho\u1ea3n'}
@@ -415,41 +483,45 @@ export default function WalletTopUp() {
                     highlight
                   />
                   <PaymentInfoRow label={'M\u00e3 \u0111\u01a1n n\u1ea1p'} value={orderCode} onCopy={() => handleCopy(orderCode, 'm\u00e3 \u0111\u01a1n n\u1ea1p')} />
-                  <PaymentInfoRow label={'H\u1ebft h\u1ea1n'} value={formatDateTime(payment?.expired_at || order?.provider_expired_at)} />
+                  </div>
 
-                  <div className="flex flex-col gap-2 pt-1 sm:flex-row">
+                  <div className="wallet-payment-actions">
                     <button
                       type="button"
                       onClick={() => checkOrderStatus()}
-                      disabled={checking || order?.status === 'paid'}
-                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-extrabold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                      disabled={checking || order?.status !== 'pending'}
+                      className="wallet-confirm-button"
                     >
-                      <span className="material-symbols-outlined !text-[19px]">{checking ? 'progress_activity' : 'sync'}</span>
+                      <span className="material-symbols-outlined" aria-hidden="true">{checking ? 'progress_activity' : 'check'}</span>
                       {checking ? '\u0110ang ki\u1ec3m tra...' : 'T\u00f4i \u0111\u00e3 chuy\u1ec3n kho\u1ea3n'}
                     </button>
                     <button
                       type="button"
                       onClick={handleNewOrder}
-                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-extrabold text-slate-700 transition hover:bg-slate-50"
+                      className="wallet-secondary-button"
                     >
-                      <span className="material-symbols-outlined !text-[19px]">refresh</span>
+                      <span className="material-symbols-outlined" aria-hidden="true">refresh</span>
                       {'T\u1ea1o l\u1ec7nh m\u1edbi'}
                     </button>
                   </div>
-                </div>
+                  <p className="wallet-transfer-hint">
+                    <span className="material-symbols-outlined" aria-hidden="true">warning</span>
+                    Lưu ý: Chuyển đúng số tiền và nội dung để hệ thống tự động ghi nhận tức thì.
+                  </p>
+                </section>
               </div>
             ) : (
-              <div className="rounded-3xl border border-dashed border-slate-200 bg-slate-50 px-4 py-12 text-center">
-                <span className="material-symbols-outlined text-[44px] text-slate-300">qr_code_2</span>
-                <p className="mt-3 text-base font-extrabold text-slate-700">{'Ch\u01b0a c\u00f3 l\u1ec7nh n\u1ea1p'}</p>
-                <p className="mt-1 text-sm font-medium text-slate-500">{'T\u1ea1o l\u1ec7nh n\u1ea1p \u0111\u1ec3 hi\u1ec3n th\u1ecb QR, s\u1ed1 t\u00e0i kho\u1ea3n v\u00e0 n\u1ed9i dung chuy\u1ec3n kho\u1ea3n.'}</p>
-              </div>
+                <div className="wallet-empty-payment">
+                  <span className="material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+                  <strong>{'Ch\u01b0a c\u00f3 l\u1ec7nh n\u1ea1p'}</strong>
+                  <p>{'T\u1ea1o l\u1ec7nh n\u1ea1p \u0111\u1ec3 hi\u1ec3n th\u1ecb QR v\u00e0 th\u00f4ng tin chuy\u1ec3n kho\u1ea3n.'}</p>
+                </div>
             )}
           </article>
         </section>
 
-        <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <section className="wallet-panel wallet-history-panel">
+          <div className="wallet-history-panel__heading">
             <div>
               <h2 className="text-lg font-extrabold text-slate-900">{'L\u1ecbch s\u1eed giao d\u1ecbch v\u00ed'}</h2>
               <p className="text-sm font-medium text-slate-500">{'Giao d\u1ecbch n\u1ea1p ti\u1ec1n s\u1ebd xu\u1ea5t hi\u1ec7n sau khi backend ghi nh\u1eadn th\u00e0nh c\u00f4ng.'}</p>
@@ -457,51 +529,63 @@ export default function WalletTopUp() {
             <button
               type="button"
               onClick={() => handleChangePage(1)}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-600 transition hover:bg-slate-50"
+              className="wallet-refresh-button"
             >
               <span className="material-symbols-outlined !text-[18px]">refresh</span>
               {'L\u00e0m m\u1edbi'}
             </button>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-slate-100">
-            {transactions.length ? (
-              <div className="divide-y divide-slate-100">
-                {transactions.map((transaction) => (
-                  <article key={transaction._id || `${transaction.created_at}-${transaction.amount}`} className="grid gap-2 bg-white px-4 py-3 sm:grid-cols-[1fr_auto] sm:items-center">
-                    <div>
-                      <p className="text-sm font-extrabold text-slate-800">{transaction.description || 'Giao d\u1ecbch v\u00ed'}</p>
-                      <p className="mt-1 text-xs font-semibold text-slate-400">
-                        {formatDateTime(transaction.created_at)} {'\u00b7'} {mapTransactionStatus(transaction.status)}
-                      </p>
-                    </div>
-                    <div className="text-left sm:text-right">
-                      <p className={transaction.direction === 'debit' ? 'text-base font-extrabold text-rose-600' : 'text-base font-extrabold text-emerald-600'}>
-                        {transaction.direction === 'debit' ? '-' : '+'}
-                        {formatMoney(transaction.amount)}
-                      </p>
-                      <p className="mt-1 text-xs font-semibold text-slate-400">{'S\u1ed1 d\u01b0 sau: '}{formatMoney(transaction.balance_after)}</p>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <div className="bg-slate-50 px-4 py-10 text-center">
-                <p className="text-sm font-bold text-slate-500">{loading ? '\u0110ang t\u1ea3i l\u1ecbch s\u1eed...' : 'Ch\u01b0a c\u00f3 giao d\u1ecbch v\u00ed.'}</p>
-              </div>
-            )}
+          <div className="wallet-transactions-scroll">
+            <table className="wallet-transactions-table">
+              <thead>
+                <tr>
+                  <th>Mã giao dịch</th>
+                  <th>Ngày tạo</th>
+                  <th>Phương thức</th>
+                  <th>Số tiền</th>
+                  <th>Trạng thái</th>
+                  <th>Chi tiết</th>
+                </tr>
+              </thead>
+              <tbody>
+                {transactions.length ? transactions.map((transaction) => (
+                  <tr key={transaction._id || `${transaction.created_at}-${transaction.amount}`}>
+                    <td className="wallet-transaction-id">{compactTransactionId(transaction._id)}</td>
+                    <td>{formatDateTime(transaction.created_at)}</td>
+                    <td>{transaction.reference_type === 'payment' ? 'Chuyển khoản' : mapTransactionType(transaction.type)}</td>
+                    <td className={transaction.direction === 'debit' ? 'wallet-transaction-amount wallet-transaction-amount--debit' : 'wallet-transaction-amount'}>
+                      {transaction.direction === 'debit' ? '-' : '+'}{formatMoney(transaction.amount)}
+                    </td>
+                    <td><span className={`wallet-transaction-status wallet-transaction-status--${transaction.status || 'pending'}`}>{mapTransactionStatus(transaction.status)}</span></td>
+                    <td className="wallet-transaction-description">{transaction.description || mapTransactionType(transaction.type)}</td>
+                  </tr>
+                )) : (
+                  <tr>
+                    <td colSpan="6" className="wallet-transactions-empty">
+                      <strong>
+                        {transactionsQuery.isError
+                          ? 'Không thể tải lịch sử giao dịch'
+                          : loading
+                            ? 'Đang tải lịch sử...'
+                            : 'Chưa có giao dịch nào'}
+                      </strong>
+                      {!loading && !transactionsQuery.isError && <span>Giao dịch ví sẽ hiển thị tại đây sau khi hệ thống xác nhận thành công.</span>}
+                      {transactionsQuery.isError && <span>Hãy làm mới để thử tải lại.</span>}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
 
-          <div className="mt-4 flex items-center justify-between">
-            <p className="text-sm font-semibold text-slate-500">
-              {'Trang'} {pagination.page || 1}/{pagination.total_pages || 1}
-            </p>
-            <div className="flex gap-2">
+          <div className="wallet-history-pagination">
+            <p>{'Trang'} {pagination.page || 1}/{pagination.total_pages || 1}</p>
+            <div>
               <button
                 type="button"
                 onClick={() => handleChangePage((pagination.page || 1) - 1)}
                 disabled={(pagination.page || 1) <= 1}
-                className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {'Tr\u01b0\u1edbc'}
               </button>
@@ -509,13 +593,22 @@ export default function WalletTopUp() {
                 type="button"
                 onClick={() => handleChangePage((pagination.page || 1) + 1)}
                 disabled={(pagination.page || 1) >= (pagination.total_pages || 1)}
-                className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {'Sau'}
               </button>
             </div>
           </div>
         </section>
+        </div>
+    </>
+  )
+  if (embedded) return <div className="wallet-top-up">{content}</div>
+  return (
+    <div className={`candidate-dashboard-shell candidate-dashboard-page wallet-top-up${darkMode ? ' candidate-dashboard-shell--dark' : ''}`}>
+      <DashboardSidebar activeKey="wallet" />
+      <main className="candidate-dashboard-main">
+        <CandidateDashboardHeader title="Ví & nạp tiền" subtitle="Quản lý số dư và giao dịch" darkMode={darkMode} onToggleTheme={() => setDarkMode((current) => !current)} />
+        {content}
       </main>
     </div>
   )
@@ -523,19 +616,13 @@ export default function WalletTopUp() {
 
 function PaymentInfoRow({ label, value, onCopy, highlight = false }) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</p>
-        <p className={`mt-0.5 break-words text-[13px] font-extrabold leading-5 ${highlight ? 'text-blue-600' : 'text-slate-800'}`}>{value}</p>
-      </div>
+    <div className="wallet-transfer-row">
+      <span className="wallet-transfer-row__label">{label}</span>
+      <strong className={highlight ? 'wallet-transfer-row__value wallet-transfer-row__value--highlight' : 'wallet-transfer-row__value'}>{value}</strong>
       {onCopy && (
-        <button
-          type="button"
-          onClick={onCopy}
-          className="inline-flex w-fit items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-extrabold text-slate-600 transition hover:border-blue-200 hover:text-blue-600"
-        >
-          <span className="material-symbols-outlined !text-[14px]">content_copy</span>
-          {'Sao ch\u00e9p'}
+        <button type="button" onClick={onCopy} aria-label={`Sao chép ${label}`} title={`Sao chép ${label}`}>
+          <span className="material-symbols-outlined" aria-hidden="true">content_copy</span>
+          <span>Sao chép</span>
         </button>
       )}
     </div>

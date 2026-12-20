@@ -2,6 +2,10 @@ import { z } from 'zod'
 import _ from 'lodash'
 import UserMessages from '~/constants/messages/index'
 import { CONFIRM_PASSWORD_NOT_STRING, passwordSchema } from './auth.validator'
+
+const phonePattern = /^0[35789][0-9]{8}$/
+const phoneError = 'Số điện thoại không đúng định dạng Việt Nam'
+
 export const updateProfileUserValidator = z.object({
   body: z
     .object({
@@ -42,7 +46,7 @@ export const updateSettingUserValidator = z.object({
       phone: z
         .string()
         .trim()
-        .regex(/^(0[3|5|7|8|9])([0-9]{8})$/, 'Số điện thoại không đúng định dạng Việt Nam')
+        .regex(phonePattern, phoneError)
         .optional()
     })
     .refine((data) => Object.keys(data).length > 0, { message: UserMessages.NOT_VALUE_PROFILE })

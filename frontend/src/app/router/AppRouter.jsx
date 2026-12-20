@@ -26,6 +26,8 @@ const UserSettings = lazy(() => import('../../pages/UserSettings.jsx'))
 const WalletTopUp = lazy(() => import('../../pages/WalletTopUp.jsx'))
 
 const EmployerOverviewDashboard = lazy(() => import('../../pages/tuyen-dung/EmployerOverviewDashboard.jsx'))
+const EmployerDashboardLayout = lazy(() => import('../../components/EmployerDashboardLayout.jsx'))
+const EmployerProfile = lazy(() => import('../../pages/tuyen-dung/EmployerProfile.jsx'))
 const EmployerCompanyRegistration = lazy(() => import('../../pages/tuyen-dung/EmployerCompanyRegistration.jsx'))
 const EmployerRecruitmentDashboard = lazy(() => import('../../pages/tuyen-dung/EmployerRecruitmentDashboard.jsx'))
 const EmployerJobList = lazy(() => import('../../pages/tuyen-dung/EmployerJobList.jsx'))
@@ -49,7 +51,11 @@ const AdminRagChatConfig = lazy(() => import('../../pages/admin/AdminRagChatConf
 const AdminAuditLogs = lazy(() => import('../../pages/admin/AdminAuditLogs.jsx'))
 
 const protectedPage = (element) => <RequireAuth>{element}</RequireAuth>
-const employerPage = (element) => <RequireAuth><RequireEmployerCompany>{element}</RequireEmployerCompany></RequireAuth>
+const employerPage = (activeKey, title, element, requireCompany = true) => protectedPage(
+  <EmployerDashboardLayout activeKey={activeKey} title={title}>
+    {requireCompany ? <RequireEmployerCompany>{element}</RequireEmployerCompany> : element}
+  </EmployerDashboardLayout>
+)
 
 const QUICK_ACTION_PUBLIC_PATHS = new Set([
   '/',
@@ -106,15 +112,18 @@ export default function AppRouter() {
         <Route path="/user/settings" element={protectedPage(<UserSettings />)} />
         <Route path="/wallet/top-up" element={protectedPage(<WalletTopUp />)} />
 
-        <Route path="/employer-dashboard" element={protectedPage(<EmployerOverviewDashboard />)} />
-        <Route path="/employer/company-registration" element={protectedPage(<EmployerCompanyRegistration />)} />
-        <Route path="/employer-post-job" element={employerPage(<EmployerRecruitmentDashboard />)} />
-        <Route path="/employer-job-list" element={employerPage(<EmployerJobList />)} />
-        <Route path="/employer-received-cv" element={employerPage(<EmployerReceivedProfiles />)} />
-        <Route path="/employer-received-cv/:applicationId" element={employerPage(<EmployerCandidateDetail />)} />
-        <Route path="/employer-notifications" element={employerPage(<EmployerNotifications />)} />
-        <Route path="/employer-job-promotions" element={employerPage(<EmployerJobPromotions />)} />
-        <Route path="/employer-job-promotions/:promotionId" element={employerPage(<EmployerJobPromotionDetail />)} />
+        <Route path="/employer-dashboard" element={employerPage('dashboard', 'Tổng quan', <EmployerOverviewDashboard />, false)} />
+        <Route path="/employer/profile" element={<Navigate to="/employer/company" replace />} />
+        <Route path="/employer/company" element={employerPage('company', 'Hồ sơ công ty', <EmployerProfile />, false)} />
+        <Route path="/employer/company-registration" element={employerPage('company', 'Hồ sơ công ty', <EmployerCompanyRegistration />, false)} />
+        <Route path="/employer-post-job" element={employerPage('post-job', 'Soạn tin tuyển dụng', <EmployerRecruitmentDashboard />)} />
+        <Route path="/employer-job-list" element={employerPage('job-list', 'Tin tuyển dụng', <EmployerJobList />)} />
+        <Route path="/employer-received-cv" element={employerPage('received-cv', 'Hồ sơ đã nhận', <EmployerReceivedProfiles />)} />
+        <Route path="/employer-received-cv/:applicationId" element={employerPage('received-cv', 'Chi tiết ứng viên', <EmployerCandidateDetail />)} />
+        <Route path="/employer-notifications" element={employerPage('notifications', 'Thông báo', <EmployerNotifications />)} />
+        <Route path="/employer-job-promotions" element={employerPage('job-promotions', 'Quảng cáo', <EmployerJobPromotions />)} />
+        <Route path="/employer-job-promotions/:promotionId" element={employerPage('job-promotions', 'Chi tiết quảng cáo', <EmployerJobPromotionDetail />)} />
+        <Route path="/employer-wallet" element={employerPage('wallet', 'Ví & nạp tiền', <WalletTopUp embedded />, false)} />
 
         <Route path="/admin" element={<Navigate to="/admin/login" replace />} />
         <Route path="/admin/login" element={<AdminLogin />} />

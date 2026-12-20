@@ -1,15 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import DashboardSidebar from '../../components/DashboardSidebar.jsx'
-import EmployerTopBar from '../../components/EmployerTopBar.jsx'
 import Toast from '../../components/Toast.jsx'
-import { loadEmployerReceivedApplications } from '../../data/apiClient.js'
+import { loadEmployerReceivedApplications, reviewEmployerApplications } from '../../data/apiClient.js'
 import { toSafeResourceUrl } from '../../utils/safeUrl.js'
 
 const applicationStatusOptions = [
   { value: '', label: 'Tất cả trạng thái' },
   { value: 'submitted', label: 'Mới nhận' },
-  { value: 'reviewing', label: 'Đang xem' },
+  { value: 'reviewing', label: 'Đang xem xét' },
   { value: 'shortlisted', label: 'Tiềm năng' },
   { value: 'interviewing', label: 'Phỏng vấn' },
   { value: 'hired', label: 'Đã nhận' },
@@ -30,7 +28,7 @@ const statusTone = {
 const statCards = [
   { key: 'total', title: 'Tổng hồ sơ', icon: 'description', tone: 'bg-blue-50 text-blue-600' },
   { key: 'submitted', title: 'Mới nhận', icon: 'mark_email_unread', tone: 'bg-violet-50 text-violet-600' },
-  { key: 'reviewing', title: 'Đang xem', icon: 'manage_search', tone: 'bg-cyan-50 text-cyan-600' },
+  { key: 'reviewing', title: 'Đang xem xét', icon: 'manage_search', tone: 'bg-cyan-50 text-cyan-600' },
   { key: 'interviewing', title: 'Phỏng vấn', icon: 'event_available', tone: 'bg-amber-50 text-amber-600' },
 ]
 
@@ -53,19 +51,53 @@ export default function EmployerReceivedProfiles() {
   const [loading, setLoading] = useState(true)
   const [previewCv, setPreviewCv] = useState(null)
   const [toast, setToast] = useState(null)
+  const [jobs, setJobs] = useState([])
+  const [jobId, setJobId] = useState('')
+  const [selected, setSelected] = useState([])
+  const [saving, setSaving] = useState(false)
+  const [revision, setRevision] = useState(0)
+  const [loadError, setLoadError] = useState('')
+  const eligible = applications.filter(item => item.status === 'submitted').map(item => item.applicationId)
+
+  async function reviewSelected() {
+    if (loading || saving || !selected.length) return
+    if (!window.confirm(`Chuyển ${selected.length} hồ sơ sang Đang xem xét và thông báo cho ứng viên?`)) return
+    setSaving(true)
+    try {
+      const { updated, skipped, failed, notification_failed } = await reviewEmployerApplications(selected)
+      const messages = [`Đã chuyển ${updated.length}/${selected.length} hồ sơ sang Đang xem xét.`]
+      if (skipped.length) messages.push(`${skipped.length} hồ sơ không còn đủ điều kiện.`)
+      if (failed.length) messages.push(`${failed.length} hồ sơ cập nhật lỗi.`)
+      if (notification_failed.length) messages.push(`${notification_failed.length} thông báo chưa gửi được.`)
+      setToast({ type: messages.length > 1 ? 'error' : 'success', message: messages.join(' ') })
+    } catch (error) {
+      setToast({ type: 'error', message: error.message || 'Không thể cập nhật hồ sơ.' })
+    } finally {
+      setSaving(false)
+      setRevision(value => value + 1)
+    }
+  }
 
   useEffect(() => {
     let active = true
+    setSelected([])
+    setLoading(true)
+    setLoadError('')
     const timeoutId = window.setTimeout(async () => {
-      setLoading(true)
       try {
         const data = await loadEmployerReceivedApplications({
+          jobId,
           status: statusFilter,
           keyword: search,
           page,
           limit: pagination.limit,
         })
         if (!active) return
+        setJobs(data.jobs)
+        if (page > Math.max(1, data.pagination.total_pages)) {
+          setPage(Math.max(1, data.pagination.total_pages))
+          return
+        }
         setApplications(data.applications)
         setStats(data.stats)
         setPagination(data.pagination)
@@ -73,8 +105,8 @@ export default function EmployerReceivedProfiles() {
         if (!active) return
         setApplications([])
         setStats({ total: 0, submitted: 0, reviewing: 0, interviewing: 0, hired: 0 })
-        setPagination(defaultPagination)
-        setToast({ type: 'error', message: error.message || 'Không thể tải danh sách hồ sơ.' })
+        setPagination(current => ({ ...defaultPagination, limit: current.limit }))
+        setLoadError(error.message || 'Không thể tải danh sách hồ sơ.')
       } finally {
         if (active) setLoading(false)
       }
@@ -84,11 +116,7 @@ export default function EmployerReceivedProfiles() {
       active = false
       window.clearTimeout(timeoutId)
     }
-  }, [page, pagination.limit, search, statusFilter])
-
-  useEffect(() => {
-    setPage(1)
-  }, [search, statusFilter])
+  }, [page, pagination.limit, search, statusFilter, jobId, revision])
 
   const totalPages = Math.max(1, Number(pagination.total_pages || 1))
 
@@ -100,20 +128,13 @@ export default function EmployerReceivedProfiles() {
   }, [pagination])
 
   return (
-    <div className="dashboard-copy-font min-h-screen bg-[#F9FAFB] text-slate-900">
+    <div className="employer-dashboard-page">
       <Toast toast={toast} onClose={() => setToast(null)} />
-      <DashboardSidebar activeKey="received-cv" />
 
-      <main className="min-h-screen bg-[#F9FAFB] lg:ml-64">
-        <EmployerTopBar />
+
+      <div>
+
         <div className="px-4 py-5 lg:px-6 lg:py-7">
-        <section className="mb-4 lg:mb-6">
-          <div>
-            <p className="text-sm font-semibold text-blue-600">Quản lý tuyển dụng</p>
-            <h1 className="mt-1 text-[28px] font-extrabold tracking-tight text-slate-950 sm:text-[32px] lg:text-[34px]">Hồ sơ đã nhận</h1>
-            <p className="mt-2 text-sm text-slate-500">Tổng hợp hồ sơ ứng viên từ các job của công ty.</p>
-          </div>
-        </section>
 
         <section className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-4 lg:mb-5">
           {statCards.map((card) => (
@@ -130,21 +151,29 @@ export default function EmployerReceivedProfiles() {
         </section>
 
         <section className="mb-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm lg:mb-5">
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_240px_150px]">
+          <fieldset disabled={saving} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_190px_120px]">
             <label className="relative block">
               <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">search</span>
               <input
                 className="h-11 w-full rounded-lg border border-slate-200 bg-slate-50 pl-12 pr-4 text-sm outline-none transition focus:border-blue-300 focus:bg-white focus:ring-2 focus:ring-blue-100"
-                placeholder="Tìm ứng viên, email, số điện thoại, job..."
+                placeholder="Tên, email, số điện thoại, vị trí..."
+                aria-label="Tìm hồ sơ ứng viên"
+                maxLength={160}
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => { setSearch(event.target.value); setPage(1) }}
               />
             </label>
 
-            <select
+            <select aria-label="Tin tuyển dụng" value={jobId}
+              onChange={event => { setJobId(event.target.value); setPage(1) }}
+              className="h-11 min-w-0 truncate rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700">
+              <option value="">Tất cả vị trí</option>
+              {jobs.map(job => <option key={job._id} value={job._id}>{job.title}</option>)}
+            </select>
+            <select aria-label="Trạng thái hồ sơ"
               className="h-11 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700 outline-none transition focus:border-blue-300 focus:bg-white focus:ring-2 focus:ring-blue-100"
               value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
+              onChange={(event) => { setStatusFilter(event.target.value); setPage(1) }}
             >
               {applicationStatusOptions.map((item) => (
                 <option key={item.value} value={item.value}>
@@ -153,7 +182,7 @@ export default function EmployerReceivedProfiles() {
               ))}
             </select>
 
-            <select
+            <select aria-label="Số hồ sơ mỗi trang"
               className="h-11 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700 outline-none transition focus:border-blue-300 focus:bg-white focus:ring-2 focus:ring-blue-100"
               value={pagination.limit}
               onChange={(event) => {
@@ -162,20 +191,39 @@ export default function EmployerReceivedProfiles() {
               }}
             >
               <option value={10}>10/trang</option>
-              <option value={20}>20/trang</option>
-              <option value={50}>50/trang</option>
+              <option value={15}>15/trang</option>
             </select>
-          </div>
+          </fieldset>
         </section>
 
         <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-col gap-1 border-b border-slate-200 px-4 py-4 sm:flex-row sm:items-center sm:justify-between lg:px-5">
-            <p className="text-sm font-bold text-slate-900">Danh sách hồ sơ</p>
+            <div className="flex flex-wrap items-center gap-3 text-sm font-semibold">
+              {!loading && eligible.length > 0 ? (
+                <label className="flex min-h-10 cursor-pointer items-center gap-3">
+                  <input className="size-4 accent-blue-600" type="checkbox" disabled={saving}
+                    ref={node => { if (node) node.indeterminate = selected.length > 0 && selected.length < eligible.length }}
+                    checked={selected.length === eligible.length}
+                    onChange={event => setSelected(event.target.checked ? eligible : [])} />
+                  {selected.length ? `Đã chọn ${selected.length}` : 'Chọn hồ sơ mới trên trang'}
+                </label>
+              ) : 'Danh sách hồ sơ'}
+              {!!selected.length && (
+                <button type="button" disabled={saving || loading} onClick={reviewSelected}
+                  className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-60">
+                  {saving ? 'Đang cập nhật...' : 'Chuyển sang Đang xem xét'}
+                </button>
+              )}
+            </div>
             <p className="text-sm font-semibold text-slate-500">{visibleRange}</p>
           </div>
 
           {loading ? (
             <div className="px-5 py-8 text-sm font-semibold text-slate-400">Đang tải danh sách hồ sơ...</div>
+          ) : loadError ? (
+            <div className="p-5 text-sm text-rose-700" role="alert">{loadError}
+              <button className="ml-3 underline" onClick={() => setRevision(value => value + 1)}>Thử lại</button>
+            </div>
           ) : applications.length === 0 ? (
             <div className="px-5 py-12 text-center">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-lg bg-slate-100 text-slate-400">
@@ -189,6 +237,15 @@ export default function EmployerReceivedProfiles() {
               {applications.map((candidate) => (
                 <article key={candidate.applicationId} className="received-profile-row grid grid-cols-1 gap-3 px-4 py-3 transition hover:bg-slate-50 sm:px-5 lg:grid-cols-[minmax(0,1fr)_230px_112px] lg:items-center lg:gap-5 lg:px-6">
                   <div className="flex min-w-0 items-start gap-3">
+                    {eligible.length > 0 && (
+                      <input type="checkbox" className="mt-4 size-4 shrink-0 accent-blue-600 disabled:opacity-40"
+                        aria-label={`Chọn ${candidate.name} cho ${candidate.jobTitle}`}
+                        disabled={saving || candidate.status !== 'submitted'}
+                        checked={selected.includes(candidate.applicationId)}
+                        onChange={event => setSelected(event.target.checked
+                          ? [...selected, candidate.applicationId]
+                          : selected.filter(id => id !== candidate.applicationId))} />
+                    )}
                     <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-sm font-bold ${candidate.tone}`}>
                       {candidate.initials}
                     </div>
@@ -196,7 +253,7 @@ export default function EmployerReceivedProfiles() {
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="truncate text-[15px] font-bold leading-5 text-slate-900">{candidate.name}</h2>
                         <span className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-4 ${statusTone[candidate.status] || 'border-slate-200 bg-slate-100 text-slate-600'}`}>
-                          {candidate.statusLabel}
+                          {candidate.status === 'reviewing' ? 'Đang xem xét' : candidate.statusLabel}
                         </span>
                       </div>
                       <p className="mt-0.5 truncate text-[13px] text-slate-500">{candidate.email || 'Chưa có email'} {candidate.phone ? `• ${candidate.phone}` : ''}</p>
@@ -242,7 +299,7 @@ export default function EmployerReceivedProfiles() {
             <div className="flex w-full gap-2 sm:w-auto">
               <button
                 type="button"
-                disabled={page <= 1}
+                disabled={saving || loading || page <= 1}
                 onClick={() => setPage((current) => Math.max(1, current - 1))}
                 className="inline-flex h-10 flex-1 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
               >
@@ -250,7 +307,7 @@ export default function EmployerReceivedProfiles() {
               </button>
               <button
                 type="button"
-                disabled={page >= totalPages}
+                disabled={saving || loading || page >= totalPages}
                 onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
                 className="inline-flex h-10 flex-1 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
               >
@@ -260,7 +317,7 @@ export default function EmployerReceivedProfiles() {
           </div>
         </section>
         </div>
-      </main>
+      </div>
 
       {previewCv && (
         <div className="fixed inset-0 z-[80] bg-slate-950/60 px-3 py-4 backdrop-blur-sm sm:px-4 sm:py-6">

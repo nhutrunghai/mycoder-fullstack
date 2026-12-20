@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout.jsx'
+import AdminTable from '../../components/admin/AdminTable.jsx'
 import AdminDrawer from '../../components/admin/AdminDrawer.jsx'
 import AdminModal from '../../components/admin/AdminModal.jsx'
 import AdminConfirmDialog from '../../components/admin/AdminConfirmDialog.jsx'
@@ -229,6 +230,7 @@ export default function AdminJobPromotions() {
 
   const handleSaveCreate = async (e) => {
     e.preventDefault()
+    if (saving) return
     if (!createForm.jobId) {
       setToast({ type: 'error', message: 'Vui lòng chọn tin tuyển dụng cần cấp quảng cáo.' })
       return
@@ -456,6 +458,7 @@ export default function AdminJobPromotions() {
             </span>
             <input
               value={keyword}
+              data-admin-search
               onChange={(e) => setKeyword(e.target.value)}
               placeholder="Tìm kiếm theo tiêu đề tin tuyển dụng..."
               className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50/50 pl-9 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-600 transition"
@@ -496,7 +499,20 @@ export default function AdminJobPromotions() {
       {/* Promotions Table */}
       <section className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <AdminTable tableId="promotions" records={promotions} disabled={loading} scopeKey={[pagination.page, keyword, statusFilter, planFilter, jobIdParam, companyIdParam]} onBulkComplete={() => loadPromotions(pagination.page > 1 ? 1 : pagination.page)}
+            onView={handleOpenDetail}
+            onCreate={handleOpenCreateModal}
+            formId="admin-promotion-form"
+            bulkActions={[
+              { key: 'cancel', label: 'Dừng quảng cáo', run: (row) => {
+                if (!['active', 'scheduled'].includes(row.status)) throw new Error('Chỉ dừng quảng cáo đang chạy hoặc đã lên lịch.')
+                return updateAdminJobPromotion(row._id, { status: 'cancelled' })
+              } },
+              { key: 'delete', label: 'Xóa quảng cáo', danger: true, description: 'Không xóa quảng cáo đã thanh toán hoặc đang chạy.', run: (row) => {
+                if (row.source === 'employer_purchase' || Number(row.amount_paid) > 0 || row.status === 'active') throw new Error('Không thể xóa quảng cáo đã thanh toán hoặc đang chạy.')
+                return deleteAdminJobPromotion(row._id)
+              } },
+            ]} className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-50/70 text-slate-500 font-semibold uppercase tracking-wider text-[11px]">
               <tr>
                 <th className="py-3 px-4">Tin tuyển dụng & Doanh nghiệp</th>
@@ -633,7 +649,7 @@ export default function AdminJobPromotions() {
                 )
               })}
             </tbody>
-          </table>
+          </AdminTable>
 
           {!promotions.length && (
             <div className="py-12 text-center text-xs font-medium text-slate-400">
@@ -846,11 +862,11 @@ export default function AdminJobPromotions() {
       {/* Create / Grant Modal (Centered) */}
       <AdminModal
         open={createModalOpen}
-        onClose={() => setCreateModalOpen(false)}
+        onClose={() => { if (!saving) setCreateModalOpen(false) }}
         title="Cấp quảng cáo đặc cách cho tin tuyển dụng"
         subtitle="Kích hoạt chiến dịch ghim tin nổi bật trên trang chủ dành riêng cho đối tác hoặc tin tuyển dụng đặc biệt."
       >
-        <form onSubmit={handleSaveCreate} className="space-y-4 text-xs">
+        <form id="admin-promotion-form" onSubmit={handleSaveCreate} className="space-y-4 text-xs">
           <div>
             <label className="block font-medium text-slate-700 mb-1">
               Chọn tin tuyển dụng <span className="text-rose-500">*</span>

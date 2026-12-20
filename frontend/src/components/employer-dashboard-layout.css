@@ -1,0 +1,58 @@
+.employer-dashboard-shell .candidate-dashboard-header__wallet {
+  border-color: var(--dashboard-border);
+  background: var(--dashboard-bg);
+  color: var(--dashboard-panel-title);
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.employer-dashboard-shell .candidate-dashboard-header__wallet:is(:hover, :focus-visible) {
+  border-color: var(--dashboard-blue);
+  background: var(--dashboard-blue-soft);
+}
+
+.employer-dashboard-shell .candidate-dashboard-header__wallet-copy {
+  gap: 3px;
+}
+
+.employer-dashboard-shell .candidate-dashboard-header__wallet-label {
+  color: inherit;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.employer-dashboard-shell .candidate-dashboard-header__wallet-copy strong {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.employer-wallet-topup {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 5px;
+  color: var(--dashboard-blue-dark);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.employer-wallet-topup .material-symbols-outlined {
+  font-size: 16px;
+}
+
+.employer-dashboard-content {
+  min-width: 0;
+  color: var(--dashboard-text);
+}
+
+.employer-dashboard-shell.candidate-dashboard-shell--dark .employer-dashboard-content :is(.bg-white, .bg-slate-50) {
+  background-color: var(--dashboard-panel);
+}
+
+.employer-dashboard-shell.candidate-dashboard-shell--dark .employer-dashboard-content :is(.text-slate-950, .text-slate-900, .text-slate-800, .text-slate-700) {
+  color: var(--dashboard-heading);
+}
+
+.employer-dashboard-shell.candidate-dashboard-shell--dark .employer-dashboard-content :is(.text-slate-600, .text-slate-500, .text-slate-400) {
+  color: var(--dashboard-muted);
+}

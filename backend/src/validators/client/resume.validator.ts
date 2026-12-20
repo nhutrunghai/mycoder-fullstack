@@ -12,6 +12,8 @@ export const createResumeValidator = z.object({
       .transform((value) => _.escape(value)),
     cv_url: z.url({ message: UserMessages.RESUME_FILE_URL_INVALID }),
     resume_file_key: z.string().trim().min(1, { message: UserMessages.RESUME_FILE_KEY_REQUIRED }),
+    file_type: z.enum(['PDF', 'DOC', 'DOCX']),
+    file_size_bytes: z.number().int().positive().max(64 * 1024 * 1024),
     is_default: z.boolean().optional().default(false)
   })
 })

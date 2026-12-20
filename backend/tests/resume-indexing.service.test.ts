@@ -2,16 +2,21 @@ import { ObjectId } from 'mongodb'
 
 const mockInsertOne = jest.fn()
 const mockUpdateOne = jest.fn()
+const mockUpdateUserOne = jest.fn()
+const mockCountResumes = jest.fn()
 const mockIngestResume = jest.fn()
 const mockSyncCandidateDefaultResume = jest.fn()
+const mockDeleteFile = jest.fn()
 
 jest.mock('../src/configs/database.config.js', () => ({
   __esModule: true,
   default: {
     resumes: {
       insertOne: mockInsertOne,
-      updateOne: mockUpdateOne
-    }
+      updateOne: mockUpdateOne,
+      countDocuments: mockCountResumes
+    },
+    users: { updateOne: mockUpdateUserOne }
   }
 }))
 
@@ -32,7 +37,7 @@ jest.mock('../src/services/chat/indexing/resume-index.service.js', () => ({
 jest.mock('../src/providers/uploadthing.provider.js', () => ({
   __esModule: true,
   default: {
-    deleteFile: jest.fn()
+    deleteFile: mockDeleteFile
   }
 }))
 
@@ -60,6 +65,9 @@ describe('resume indexing state', () => {
     jest.clearAllMocks()
     mockInsertOne.mockResolvedValue({ insertedId: resumeId })
     mockUpdateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 })
+    mockUpdateUserOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 })
+    mockCountResumes.mockResolvedValue(0)
+    mockDeleteFile.mockResolvedValue({ success: true, deletedCount: 1 })
     mockIngestResume.mockResolvedValue({
       status: 'completed',
       chunks_indexed: 3
@@ -70,7 +78,9 @@ describe('resume indexing state', () => {
     const result = await resumeService.createResume(String(candidateId), {
       title: 'CV Frontend',
       cv_url: 'https://files.example.com/cv.pdf',
-      resume_file_key: 'private-file-key'
+      resume_file_key: 'private-file-key',
+      file_type: 'PDF',
+      file_size_bytes: 1024
     })
 
     expect(mockInsertOne).toHaveBeenCalledWith(
@@ -90,11 +100,36 @@ describe('resume indexing state', () => {
     )
   })
 
+  it('rejects a sixth CV and removes the already-uploaded file', async () => {
+    mockCountResumes.mockResolvedValue(5)
+    mockUpdateUserOne
+      .mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 })
+      .mockResolvedValueOnce({ matchedCount: 0, modifiedCount: 0 })
+
+    await expect(
+      resumeService.createResume(String(candidateId), {
+        title: 'CV Frontend',
+        cv_url: 'https://files.example.com/cv.pdf',
+        resume_file_key: 'uploaded-sixth-cv',
+        file_type: 'PDF',
+        file_size_bytes: 1024
+      })
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining('tối đa 5 CV')
+    })
+
+    expect(mockInsertOne).not.toHaveBeenCalled()
+    expect(mockDeleteFile).toHaveBeenCalledWith('uploaded-sixth-cv')
+  })
+
   it('persists processing then completed state with indexed chunks and completion timestamp', async () => {
     await resumeService.createResume(String(candidateId), {
       title: 'CV Frontend',
       cv_url: 'https://files.example.com/cv.pdf',
-      resume_file_key: 'private-file-key'
+      resume_file_key: 'private-file-key',
+      file_type: 'PDF',
+      file_size_bytes: 1024
     })
     await flushBackgroundWork()
 
@@ -160,7 +195,9 @@ describe('resume indexing state', () => {
     await resumeService.createResume(String(candidateId), {
       title: 'CV Frontend',
       cv_url: 'https://files.example.com/cv.pdf',
-      resume_file_key: 'private-file-key'
+      resume_file_key: 'private-file-key',
+      file_type: 'PDF',
+      file_size_bytes: 1024
     })
     await flushBackgroundWork()
 
@@ -190,7 +227,9 @@ describe('resume indexing state', () => {
     await resumeService.createResume(String(candidateId), {
       title: 'CV Frontend',
       cv_url: 'https://files.example.com/cv.pdf',
-      resume_file_key: 'private-file-key'
+      resume_file_key: 'private-file-key',
+      file_type: 'PDF',
+      file_size_bytes: 1024
     })
     await flushBackgroundWork()
 

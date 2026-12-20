@@ -191,6 +191,65 @@ export const getCompanyApplicationDetailController = async (
   })
 }
 
+export const listCompanyApplicationsController = async (req: Request, res: Response<unknown, CompanyLocals>) => {
+  const data = await jobApplicationService.listCompanyApplications(
+    res.locals.company!._id!,
+    Number(req.query.page || 1),
+    Number(req.query.limit || 10),
+    String(req.query.keyword || '').trim(),
+    req.query.status as JobApplicationStatus | undefined,
+    req.query.job_id as string | undefined
+  )
+  return res.json({ status: 'success', data })
+}
+
+async function notifyApplicationStatus(application: JobApplication, status: JobApplicationStatus) {
+  const job = await databaseService.jobs.findOne({ _id: application.job_id }, { projection: { title: 1 } })
+  await notificationService.create({
+    userId: application.candidate_id,
+    type: NotificationType.JOB_APPLICATION_STATUS_UPDATED,
+    title: 'Hồ sơ ứng tuyển đã được cập nhật',
+    content: `Trạng thái hồ sơ cho vị trí "${job?.title || 'đã ứng tuyển'}" đã chuyển sang "${applicationStatusLabelMap[status]}".`,
+    data: {
+      application_id: String(application._id),
+      job_id: String(application.job_id),
+      company_id: String(application.company_id),
+      status
+    }
+  })
+}
+
+export const reviewCompanyApplicationsController = async (
+  req: Request<Record<string, string>, unknown, { application_ids: string[] }>,
+  res: Response<unknown, CompanyLocals>
+) => {
+  const companyId = res.locals.company!._id!
+  const ids = [...new Set(req.body.application_ids.map(id => id.toLowerCase()))]
+  const updated: string[] = []
+  const skipped: string[] = []
+  const failed: string[] = []
+  const notification_failed: string[] = []
+  for (const id of ids) {
+    try {
+      const application = await jobApplicationService.updateCompanyApplicationStatus({
+        applicationId: new ObjectId(id), companyId,
+        previousStatus: JobApplicationStatus.SUBMITTED, status: JobApplicationStatus.REVIEWING
+      })
+      if (!application) {
+        skipped.push(id)
+        continue
+      }
+      updated.push(id)
+      await notifyApplicationStatus(application, JobApplicationStatus.REVIEWING).catch(() => {
+        notification_failed.push(id)
+      })
+    } catch {
+      failed.push(id)
+    }
+  }
+  return res.json({ status: 'success', data: { updated, skipped, failed, notification_failed } })
+}
+
 export const updateCompanyApplicationStatusController = async (
   req: Request<Record<string, string>, unknown, UpdateCompanyApplicationStatusBody>,
   res: Response<unknown, CompanyApplicationLocals>
@@ -198,24 +257,12 @@ export const updateCompanyApplicationStatusController = async (
   const application = res.locals.companyApplication!
   const result = await jobApplicationService.updateCompanyApplicationStatus({
     applicationId: application._id!,
+    companyId: application.company_id,
+    previousStatus: application.status || JobApplicationStatus.SUBMITTED,
     status: req.body.status
   })
-  const job = await databaseService.jobs.findOne({ _id: application.job_id }, { projection: { title: 1 } })
-
-  const readableStatus = applicationStatusLabelMap[req.body.status] || req.body.status
-
-  await notificationService.create({
-    userId: application.candidate_id,
-    type: NotificationType.JOB_APPLICATION_STATUS_UPDATED,
-    title: 'Hồ sơ ứng tuyển đã được cập nhật',
-    content: `Trạng thái hồ sơ cho vị trí "${job?.title || 'đã ứng tuyển'}" đã chuyển sang "${readableStatus}".`,
-    data: {
-      application_id: String(application._id),
-      job_id: String(application.job_id),
-      company_id: String(application.company_id),
-      status: req.body.status
-    }
-  })
+  if (!result) return res.status(StatusCodes.CONFLICT).json({ message: UserMessages.APPLICATION_STATUS_TRANSITION_INVALID })
+  await notifyApplicationStatus(result, req.body.status)
 
   return res.status(StatusCodes.OK).json({
     status: 'success',
@@ -237,6 +284,9 @@ export const getMyAppliedJobsController = async (req: Request, res: Response) =>
   const result = await jobApplicationService.getMyAppliedJobs({
     candidateId,
     status,
+    keyword: String(req.query.keyword || '').trim(),
+    days: req.query.days ? Number(req.query.days) : undefined,
+    salary: req.query.salary as string | undefined,
     page,
     limit
   })

@@ -8,7 +8,9 @@ import {
 import {
   updateCompanyApplicationStatusController,
   getCompanyApplicationDetailController,
-  getCompanyJobApplicationsController
+  getCompanyJobApplicationsController,
+  listCompanyApplicationsController,
+  reviewCompanyApplicationsController
 } from '~/controllers/client/job-application.controller'
 import {
   createCompanyJobController,
@@ -40,7 +42,9 @@ import { createCompanyValidator, updateCompanyLogoValidator, updateCompanyValida
 import {
   getCompanyApplicationDetailValidator,
   getCompanyJobApplicationsValidator,
-  updateCompanyApplicationStatusValidator
+  updateCompanyApplicationStatusValidator,
+  listCompanyApplicationsValidator,
+  reviewCompanyApplicationsValidator
 } from '~/validators/client/job-application.validator'
 import {
   createJobValidator,
@@ -128,6 +132,8 @@ companyRouter.get(
   validate(getCompanyJobApplicationsValidator),
   getCompanyJobApplicationsController
 )
+companyRouter.get('/applications', loadCompany, requireCompany, isVerifiedCompany, validate(listCompanyApplicationsValidator), listCompanyApplicationsController)
+companyRouter.patch('/applications/review', loadCompany, requireCompany, isVerifiedCompany, writeLimiter, validate(reviewCompanyApplicationsValidator), reviewCompanyApplicationsController)
 companyRouter.get(
   '/applications/:applicationId',
   loadCompany,

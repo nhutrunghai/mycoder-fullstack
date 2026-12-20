@@ -1,6 +1,7 @@
 import { Request, Response } from 'express'
 import { StatusCodes } from 'http-status-codes'
 import { ObjectId } from 'mongodb'
+import databaseService from '~/configs/database.config.js'
 import { AdminAuditAction, AdminAuditTargetType, JobModerationStatus, JobStatus } from '~/constants/enums.js'
 import { AdminJobLocals } from '~/types/http/response.type.js'
 import adminAuditLogService from '~/services/admin/audit-log.service.js'
@@ -31,6 +32,7 @@ export const getAdminJobsController = async (req: Request, res: Response) => {
       jobs: result.jobs.map((job) => ({
         _id: job._id,
         title: job.title,
+        category_names: job.category_names || [],
         location: job.location,
         job_type: job.job_type,
         level: job.level,
@@ -153,6 +155,36 @@ export const updateAdminJobModerationStatusController = async (
       updated_at: updatedJob?.updated_at
     }
   })
+}
+
+export const moderateAdminJobsBatchController = async (req: Request, res: Response) => {
+  const { ids, moderation_status, blocked_reason } = req.body as {
+    ids: string[]; moderation_status: JobModerationStatus; blocked_reason?: string
+  }
+  const results = []
+  for (const id of ids) {
+    const jobId = new ObjectId(id)
+    const job = await databaseService.jobs.findOne({ _id: jobId }, { projection: { title: 1, moderation_status: 1 } })
+    let success = false
+    let message = 'Không tìm thấy tin.'
+    if (job) {
+      try {
+        success = job.moderation_status === moderation_status || Boolean(await adminJobService.updateModerationStatus({
+          jobId, moderationStatus: moderation_status, blockedReason: blocked_reason, adminUserId: req.user!._id as ObjectId
+        }))
+        if (!success) message = 'Tin không còn tồn tại.'
+      } catch {
+        message = 'Không thể hoàn tất cập nhật. Hãy tải lại để kiểm tra trạng thái.'
+      }
+    }
+    await adminAuditLogService.create({
+      req, action: AdminAuditAction.JOB_MODERATION_UPDATE, targetType: AdminAuditTargetType.JOB,
+      targetId: jobId, success, statusCode: success ? 200 : job ? 500 : 404,
+      metadata: { previous_status: job?.moderation_status, new_status: moderation_status, blocked_reason, job_title: job?.title }
+    })
+    results.push({ id, name: job?.title || id, success, ...(success ? {} : { message }) })
+  }
+  return res.json({ status: 'success', data: { results } })
 }
 
 export const getAdminJobApplicationsController = async (req: Request, res: Response) => {

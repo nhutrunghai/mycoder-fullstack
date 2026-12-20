@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Toast from '../../components/Toast.jsx'
-import DashboardSidebar from '../../components/DashboardSidebar.jsx'
-import EmployerTopBar from '../../components/EmployerTopBar.jsx'
 import {
   getCompanyJob,
   getCompanyJobPromotions,
@@ -607,10 +605,6 @@ export default function EmployerJobList() {
     }
   }, [currentPage, totalPages])
 
-  const handleDeleteJob = (job) => {
-    setToast({ type: 'info', message: `Backend hiện chưa có API xoá job "${job.title}".` })
-  }
-
   const handleEditJob = (job) => {
     navigate('/employer-post-job', { state: { editJobId: job.backendId || job.id } })
   }
@@ -765,9 +759,9 @@ export default function EmployerJobList() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F9FAFB] text-slate-900">
+    <div className="employer-dashboard-page">
       <Toast toast={toast} onClose={() => setToast(null)} />
-      <DashboardSidebar activeKey="job-list" />
+
       <ApplicantPreviewModal
         job={previewJob}
         applications={previewApplications}
@@ -791,8 +785,8 @@ export default function EmployerJobList() {
         onSubmit={handleSubmitPromotionPurchase}
       />
 
-      <main className="dashboard-copy-font min-h-screen bg-[#F9FAFB] lg:ml-64">
-        <EmployerTopBar />
+      <div>
+
 
         <div className="space-y-4 px-4 py-5 lg:space-y-5 lg:px-6 lg:py-8">
           {error && (
@@ -801,11 +795,7 @@ export default function EmployerJobList() {
             </section>
           )}
 
-          <section className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-            <div className="min-w-0">
-              <h1 className="text-[28px] font-extrabold tracking-tight text-slate-900 sm:text-[32px] lg:text-[36px]">Danh sách công việc</h1>
-              <p className="mt-1.5 text-sm text-slate-500">Quản lý trạng thái job và xem hồ sơ ứng viên thật từ backend.</p>
-            </div>
+          <section className="flex flex-wrap justify-end gap-3">
 
             <Link
               to="/employer-post-job"
@@ -896,7 +886,6 @@ export default function EmployerJobList() {
                     <span className="material-symbols-outlined text-[28px]">work_off</span>
                   </div>
                   <p className="text-lg font-bold text-slate-800">Không tìm thấy công việc phù hợp</p>
-                  <p className="mt-2 text-sm text-slate-500">API employer jobs hiện chỉ hỗ trợ lọc theo keyword và trạng thái, nên các bộ lọc khác đã được bỏ.</p>
                 </div>
               </section>
             )}
@@ -1031,10 +1020,10 @@ export default function EmployerJobList() {
                               className="border-violet-100 bg-violet-50 text-violet-700 hover:border-violet-200 hover:bg-violet-100 lg:flex-1"
                             />
                             <JobActionButton
-                              icon="delete"
-                              label="Xóa"
-                              onClick={() => handleDeleteJob(job)}
-                              className="border-rose-100 bg-rose-50 text-rose-700 hover:border-rose-200 hover:bg-rose-100 lg:flex-1"
+                              icon="content_copy"
+                              label="Tạo tin tương tự"
+                              onClick={() => navigate('/employer-post-job', { state: { copyJobId: job.backendId || job.id } })}
+                              className="border-slate-200 bg-white text-slate-700 hover:bg-slate-50 lg:flex-1"
                             />
                           </div>
                         </div>
@@ -1137,7 +1126,7 @@ export default function EmployerJobList() {
             </div>
           </section>
         </div>
-      </main>
+      </div>
     </div>
   )
 }

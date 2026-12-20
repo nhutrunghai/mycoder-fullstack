@@ -4,6 +4,7 @@ import {
   getAdminJobApplicationsController,
   getAdminJobDetailController,
   getAdminJobsController,
+  moderateAdminJobsBatchController,
   updateAdminJobModerationStatusController
 } from '~/controllers/admin/job.controller.js'
 import { adminAuthMiddleware } from '~/middlewares/admin/auth.middleware.js'
@@ -15,6 +16,7 @@ import {
   getAdminJobApplicationsValidator,
   getAdminJobDetailValidator,
   getAdminJobsValidator,
+  moderateAdminJobsBatchValidator,
   updateAdminJobModerationStatusValidator
 } from '~/validators/admin/job.validator.js'
 
@@ -35,6 +37,15 @@ adminJobRouter.get(
   validate(getAdminJobDetailValidator),
   findAdminJobByIdOrThrow,
   getAdminJobDetailController
+)
+
+adminJobRouter.patch(
+  '/moderation-status/batch',
+  adminAuthMiddleware,
+  authorizeAdmin([UserRole.ADMIN]),
+  adminLimiter,
+  validate(moderateAdminJobsBatchValidator),
+  moderateAdminJobsBatchController
 )
 
 adminJobRouter.patch(

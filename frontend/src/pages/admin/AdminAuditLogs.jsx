@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout.jsx'
+import AdminTable from '../../components/admin/AdminTable.jsx'
 import AdminModal from '../../components/admin/AdminModal.jsx'
 import Toast from '../../components/Toast.jsx'
 import { getAdminAuditLogs, getAdminUsers } from '../../api/adminService.js'
@@ -272,6 +273,7 @@ export default function AdminAuditLogs() {
             <input
               type="text"
               value={keywordInput}
+              data-admin-search
               onChange={(e) => setKeywordInput(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
@@ -409,7 +411,10 @@ export default function AdminAuditLogs() {
       {/* Audit Logs Table */}
       <section className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <AdminTable tableId="audit-logs" records={logs} disabled={loading} scopeKey={pagination.page}
+            onView={(row) => { setSelectedLog(row); setDetailModalOpen(true) }}
+            exportRows={(rows) => rows.map((row) => ({ id: row._id, action: row.action, target_type: row.target_type, target_id: row.target_id, success: row.success, status_code: row.status_code, created_at: row.created_at }))}
+            className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-50/70 text-slate-500 font-semibold uppercase tracking-wider text-[11px]">
               <tr>
                 <th className="py-3 px-4">Thời gian</th>
@@ -558,7 +563,7 @@ export default function AdminAuditLogs() {
                 )
               })}
             </tbody>
-          </table>
+          </AdminTable>
 
           {!logs.length ? (
             <div className="py-12 text-center text-xs font-medium text-slate-400">

@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import DashboardSidebar from '../../components/DashboardSidebar.jsx'
-import EmployerTopBar from '../../components/EmployerTopBar.jsx'
 import Toast from '../../components/Toast.jsx'
 import { createCompanyProfile, loadEmployerDashboardOverview } from '../../data/apiClient.js'
 
@@ -86,12 +84,12 @@ export default function EmployerCompanyRegistration() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f6f8fb] text-on-surface">
+    <div className="employer-dashboard-page">
       <Toast toast={toast} onClose={() => setToast(null)} />
-      <DashboardSidebar activeKey="employer-dashboard" />
 
-      <main className="min-h-screen bg-[#F9FAFB] lg:ml-64">
-        <EmployerTopBar />
+
+      <div>
+
         <div className="px-4 py-5 lg:px-6 lg:py-7">
         <header className="mb-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <p className="text-sm font-semibold text-blue-600">Thiết lập nhà tuyển dụng</p>
@@ -235,7 +233,7 @@ export default function EmployerCompanyRegistration() {
           </section>
         )}
         </div>
-      </main>
+      </div>
     </div>
   )
 }

@@ -1,0 +1,239 @@
+.employer-profile {
+  width: min(100%, 1180px);
+  padding: 24px;
+  color: var(--dashboard-text);
+}
+
+.employer-profile__identity,
+.employer-profile__details,
+.employer-profile__state {
+  border: 1px solid var(--dashboard-border);
+  border-radius: 8px;
+  background: var(--dashboard-panel);
+}
+
+.employer-profile__identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 20px;
+}
+
+.employer-profile__avatar {
+  width: 64px;
+  height: 64px;
+}
+
+.employer-profile__avatar.is-company {
+  border: 1px solid var(--dashboard-border);
+  border-radius: 8px;
+}
+
+.employer-profile__avatar.is-company:has(img) {
+  padding: 4px;
+  background: white;
+}
+
+.employer-profile__name {
+  min-width: 140px;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.employer-profile h2 {
+  margin: 0;
+  color: var(--dashboard-heading);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.employer-profile__name h2 {
+  font-size: 19px;
+}
+
+.employer-profile__state p {
+  margin: 4px 0 0;
+  color: var(--dashboard-muted);
+}
+
+.employer-profile__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  color: var(--dashboard-kpi-amber);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.employer-profile__status.is-verified {
+  color: var(--dashboard-kpi-green);
+}
+
+.employer-profile .material-symbols-outlined {
+  font-size: 17px;
+}
+
+.employer-profile__details-header,
+.employer-profile__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 20px;
+}
+
+.employer-profile__details-header {
+  min-height: 61px;
+  border-bottom: 1px solid var(--dashboard-border-soft);
+}
+
+.employer-profile__actions {
+  justify-content: flex-end;
+  border-top: 1px solid var(--dashboard-border-soft);
+}
+
+.employer-profile__button {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--dashboard-border);
+  border-radius: 6px;
+  background: var(--dashboard-panel);
+  color: var(--dashboard-text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.employer-profile__button:hover:not(:disabled) {
+  background: var(--dashboard-bg);
+}
+
+.employer-profile__button.is-primary {
+  border-color: var(--dashboard-blue-dark);
+  background: var(--dashboard-blue-dark);
+  color: var(--dashboard-panel);
+}
+
+.employer-profile__button.is-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--dashboard-blue-dark) 88%, var(--dashboard-panel));
+}
+
+.employer-profile__button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.employer-profile :is(a, button):focus-visible {
+  outline: 2px solid var(--dashboard-blue);
+  outline-offset: 3px;
+}
+
+.employer-profile__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 24px;
+  min-width: 0;
+  margin: 0;
+  padding: 20px;
+  border: 0;
+}
+
+.employer-profile__field--wide {
+  grid-column: 1 / -1;
+}
+
+.employer-profile__fields :is(label, dt) {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--dashboard-muted);
+  font-weight: 600;
+}
+
+.employer-profile__fields dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+
+.employer-profile__fields dd a {
+  color: var(--dashboard-blue-dark);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.employer-profile__empty-value {
+  color: var(--dashboard-muted);
+}
+
+.employer-profile__fields :is(input, textarea) {
+  width: 100%;
+  min-height: 39px;
+  padding: 8px 10px;
+  border: 1px solid var(--dashboard-border);
+  border-radius: 6px;
+  background: var(--dashboard-panel);
+  color: var(--dashboard-text);
+  font: inherit;
+}
+
+.employer-profile__fields textarea {
+  min-height: 108px;
+  resize: vertical;
+}
+
+.employer-profile__fields :is(input, textarea):focus-visible {
+  outline: 2px solid var(--dashboard-blue);
+  outline-offset: 1px;
+}
+
+.employer-profile__fields small {
+  display: block;
+  margin-top: 4px;
+  color: var(--dashboard-muted);
+  font-size: 12px;
+}
+
+.employer-profile__count {
+  text-align: right;
+}
+
+.employer-profile__feedback {
+  margin: 16px 20px 0;
+  padding: 9px 11px;
+  border-radius: 6px;
+  background: var(--dashboard-kpi-green-soft);
+  color: var(--dashboard-kpi-green);
+}
+
+.employer-profile__feedback.is-error {
+  background: var(--dashboard-kpi-amber-soft);
+  color: var(--dashboard-kpi-amber);
+}
+
+.employer-profile__state {
+  padding: 20px;
+}
+
+.employer-profile__state .employer-profile__button {
+  margin-top: 12px;
+}
+
+@media (max-width: 640px) {
+  .employer-profile {
+    padding: 14px;
+  }
+
+  .employer-profile__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

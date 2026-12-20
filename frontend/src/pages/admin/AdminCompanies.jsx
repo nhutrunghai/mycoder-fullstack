@@ -1,6 +1,7 @@
 ﻿import { useEffect, useState } from 'react'
 import { Link, useSearchParams, useLocation } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout.jsx'
+import AdminTable from '../../components/admin/AdminTable.jsx'
 import AdminDrawer from '../../components/admin/AdminDrawer.jsx'
 import AdminConfirmDialog from '../../components/admin/AdminConfirmDialog.jsx'
 import Toast from '../../components/Toast.jsx'
@@ -79,6 +80,7 @@ export default function AdminCompanies() {
   const [keyword, setKeyword] = useState(urlCompanyId ? '' : urlKeyword)
   const [verified, setVerified] = useState('')
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, total_pages: 1 })
+  const [tableVersion, setTableVersion] = useState(0)
   const [loading, setLoading] = useState(true)
   const [detailLoading, setDetailLoading] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -135,7 +137,7 @@ export default function AdminCompanies() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [keyword, verified, urlCompanyId, pagination.page, pagination.limit])
+  }, [keyword, verified, urlCompanyId, pagination.page, pagination.limit, tableVersion])
 
   useEffect(() => {
     setPagination((current) => ({ ...current, page: 1 }))
@@ -199,7 +201,7 @@ export default function AdminCompanies() {
     setUpdatingStatus(true)
     const nextVerified = !selectedCompany.verified
     try {
-      const result = await updateAdminCompanyStatus(selectedCompany._id, { verified: nextVerified })
+      const result = await updateAdminCompanyStatus(selectedCompany._id, nextVerified)
       const updatedVerified = Boolean(result?.verified ?? nextVerified)
       const updatedAt = result?.updated_at || new Date().toISOString()
       setCompanies((current) => current.map((item) => (
@@ -258,6 +260,7 @@ export default function AdminCompanies() {
             </span>
             <input
               value={keyword}
+              data-admin-search
               onChange={(event) => setKeyword(event.target.value)}
               placeholder={urlCompanyId ? `Tìm trong doanh nghiệp ${location.state?.companyName || ''}...` : 'Tìm theo tên công ty hoặc từ khóa...'}
               className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50/50 pl-9 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-600 transition"
@@ -326,7 +329,12 @@ export default function AdminCompanies() {
       {/* Main Data Table */}
       <section className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <AdminTable tableId="companies" records={companies} disabled={loading} scopeKey={[pagination.page, keyword, verified, urlCompanyId]} onBulkComplete={() => setTableVersion((version) => version + 1)}
+            onView={(row) => handleOpenDetail(row._id)}
+            bulkActions={[
+              { key: 'verify', label: 'Xác minh', run: (row) => updateAdminCompanyStatus(row._id, true) },
+              { key: 'unverify', label: 'Hủy xác minh', run: (row) => updateAdminCompanyStatus(row._id, false) },
+            ]} className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-50/70 text-slate-500 font-semibold uppercase tracking-wider text-[11px]">
               <tr>
                 <th className="py-3 px-4">Doanh nghiệp</th>
@@ -417,7 +425,7 @@ export default function AdminCompanies() {
                 )
               })}
             </tbody>
-          </table>
+          </AdminTable>
 
           {!companies.length ? (
             <div className="py-12 text-center text-xs font-medium text-slate-400">

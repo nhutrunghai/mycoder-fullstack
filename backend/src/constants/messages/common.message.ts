@@ -149,6 +149,7 @@ const CommonMessages = {
   RESUME_TITLE_MAX_LENGTH: 'Tiêu đề CV không được vượt quá 200 ký tự',
   RESUME_FILE_URL_INVALID: 'URL CV không đúng định dạng',
   RESUME_FILE_KEY_REQUIRED: 'Resume file key không được để trống',
+  RESUME_MAX_COUNT_REACHED: 'Bạn chỉ có thể lưu tối đa 5 CV. Hãy xóa một CV trước khi tải thêm.',
   RESUME_CREATED_SUCCESS: 'Tạo CV thành công',
   RESUME_DELETED_SUCCESS: 'Xóa CV thành công',
   INVALID_ROLE: 'Vai trò không hợp lệ',

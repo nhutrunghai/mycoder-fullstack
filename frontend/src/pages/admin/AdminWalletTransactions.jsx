@@ -1,6 +1,7 @@
 ﻿import { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout.jsx'
+import AdminTable from '../../components/admin/AdminTable.jsx'
 import AdminModal from '../../components/admin/AdminModal.jsx'
 import Toast from '../../components/Toast.jsx'
 import {
@@ -306,6 +307,7 @@ export default function AdminWalletTransactions() {
             </span>
             <input
               value={keyword}
+              data-admin-search
               onChange={(e) => setKeyword(e.target.value)}
               placeholder={
                 userIdParam
@@ -400,7 +402,10 @@ export default function AdminWalletTransactions() {
       {/* Transactions Table */}
       <section className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <AdminTable tableId="wallet-transactions" records={transactions} disabled={loading} scopeKey={[pagination.page, keyword, type, status, direction, dateRange, userIdParam]}
+            onView={handleOpenDetail}
+            exportRows={(rows) => rows.map((row) => ({ code: row.code || row.transaction_code || row._id, type: row.type, amount: row.amount, direction: row.direction, status: row.status, created_at: row.created_at }))}
+            className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-50/70 text-slate-500 font-semibold uppercase tracking-wider text-[11px]">
               <tr>
                 <th className="py-3 px-4">Mã giao dịch</th>
@@ -483,7 +488,7 @@ export default function AdminWalletTransactions() {
                 )
               })}
             </tbody>
-          </table>
+          </AdminTable>
           {!transactions.length ? (
             <div className="py-12 text-center text-xs font-medium text-slate-400">
               {loading ? 'Đang tải lịch sử giao dịch...' : 'Không có giao dịch nào phù hợp.'}

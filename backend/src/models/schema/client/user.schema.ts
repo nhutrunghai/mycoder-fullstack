@@ -8,6 +8,7 @@ interface UserType {
   email: string
   password: string
   avatar_file_key?: string
+  resume_count?: number
   phone?: string
   bio?: string
   address?: string
@@ -25,6 +26,7 @@ export default class User {
   email: string
   password: string
   avatar_file_key?: string
+  resume_count?: number
   phone?: string
   bio?: string
   address?: string
@@ -42,6 +44,7 @@ export default class User {
     this.email = user.email
     this.password = user.password
     this.avatar_file_key = user.avatar_file_key
+    this.resume_count = user.resume_count
     this.phone = user.phone
     this.bio = user.bio
     this.address = user.address

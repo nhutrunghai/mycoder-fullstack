@@ -1,8 +1,23 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import DashboardSidebar from '../components/DashboardSidebar.jsx'
+import CandidateDashboardHeader from '../components/CandidateDashboardHeader.jsx'
+import useDashboardTheme from '../hooks/useDashboardTheme.js'
 import Toast from '../components/Toast.jsx'
-import { deleteUserUploadedCv, loadUserUploadedCvs, uploadUserResume } from '../data/apiClient.js'
+import {
+  deleteUserUploadedCv,
+  loadUserResumeLibrary,
+  setUserDefaultResume,
+  uploadUserResume,
+} from '../data/apiClient.js'
 import { toSafeResourceUrl } from '../utils/safeUrl.js'
+import './uploaded-cvs.css'
+
+function formatFileSize(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return 'Dung lượng chưa có'
+  if (bytes === 0) return '0 B'
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
 
 function formatDateTime(value) {
   if (!value) return 'Chưa cập nhật'
@@ -14,7 +29,7 @@ function formatDateTime(value) {
 function getStatusLabel(status) {
   switch (status) {
     case 'active':
-      return 'Đang sử dụng'
+      return 'Hoạt động'
     case 'archived':
       return 'Đã lưu trữ'
     default:
@@ -22,12 +37,86 @@ function getStatusLabel(status) {
   }
 }
 
+function CvFilterSelect({ id, label, value, options, onChange, className = '' }) {
+  const rootRef = useRef(null)
+  const [isOpen, setIsOpen] = useState(false)
+  const selectedLabel = options.find((option) => option.value === value)?.label || options[0]?.label
+
+  useEffect(() => {
+    if (!isOpen) return undefined
+    const closeOnPointerDown = (event) => {
+      if (!rootRef.current?.contains(event.target)) setIsOpen(false)
+    }
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setIsOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnPointerDown)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnPointerDown)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [isOpen])
+
+  return (
+    <div ref={rootRef} className={`uploaded-cvs-select ${className}`.trim()}>
+      <button
+        id={id}
+        type="button"
+        role="combobox"
+        aria-label={label}
+        aria-expanded={isOpen}
+        aria-haspopup="listbox"
+        aria-controls={`${id}-options`}
+        onClick={() => setIsOpen((open) => !open)}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            setIsOpen(true)
+          }
+        }}
+      >
+        <span>{label}</span>
+        <strong>{selectedLabel}</strong>
+        <span className="material-symbols-outlined uploaded-cvs-select-chevron" aria-hidden="true">expand_more</span>
+      </button>
+      {isOpen && (
+        <ul id={`${id}-options`} className="uploaded-cvs-select-menu" role="listbox" aria-label={label}>
+          {options.map((option) => (
+            <li key={option.value} role="option" aria-selected={option.value === value}>
+              <button
+                type="button"
+                onClick={() => {
+                  onChange(option.value)
+                  setIsOpen(false)
+                }}
+              >
+                <span>{option.label}</span>
+                {option.value === value && <span className="material-symbols-outlined" aria-hidden="true">check</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 export default function UploadedCvs() {
+  const [darkMode, setDarkMode] = useDashboardTheme()
   const [cvs, setCvs] = useState([])
+  const [maxCvCount, setMaxCvCount] = useState(5)
+  const [totalSizeBytes, setTotalSizeBytes] = useState(null)
+  const [fileSizeKnownCount, setFileSizeKnownCount] = useState(null)
   const [keyword, setKeyword] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [sortBy, setSortBy] = useState('newest')
+  const [viewMode, setViewMode] = useState('list')
+  const [isDragging, setIsDragging] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
   const [deletingId, setDeletingId] = useState('')
+  const [settingDefaultId, setSettingDefaultId] = useState('')
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [previewCv, setPreviewCv] = useState(null)
   const [uploadOpen, setUploadOpen] = useState(false)
@@ -43,8 +132,11 @@ export default function UploadedCvs() {
     setIsLoading(true)
     setError('')
     try {
-      const data = await loadUserUploadedCvs()
-      setCvs(data || [])
+      const data = await loadUserResumeLibrary({ throwOnError: true })
+      setCvs(data.resumes || [])
+      setMaxCvCount(data.maxCount || 5)
+      setTotalSizeBytes(data.totalSizeBytes)
+      setFileSizeKnownCount(data.fileSizeKnownCount)
     } catch (loadError) {
       setError(loadError.message || 'Không thể tải danh sách CV.')
       setCvs([])
@@ -67,26 +159,22 @@ export default function UploadedCvs() {
 
   const filteredCvs = useMemo(() => {
     const q = keyword.trim().toLowerCase()
-    if (!q) return cvs
-    return cvs.filter((item) =>
-      `${item.title} ${item.fileType} ${getStatusLabel(item.status)}`.toLowerCase().includes(q),
-    )
-  }, [cvs, keyword])
-
-  const stats = useMemo(() => {
-    const total = cvs.length
-    const defaultCount = cvs.filter((item) => item.isDefault).length
-    const activeCount = cvs.filter((item) => item.status === 'active').length
-    const archivedCount = cvs.filter((item) => item.status === 'archived').length
-    return { total, defaultCount, activeCount, archivedCount }
-  }, [cvs])
+    return cvs
+      .filter((item) => (!q || item.title.toLowerCase().includes(q)) &&
+        (statusFilter === 'all' || (statusFilter === 'default' ? item.isDefault : item.status === statusFilter)))
+      .sort((a, b) => {
+        if (sortBy === 'name') return a.title.localeCompare(b.title, 'vi')
+        const difference = (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0)
+        return sortBy === 'oldest' ? difference : -difference
+      })
+  }, [cvs, keyword, statusFilter, sortBy])
 
   const handleDelete = async (cv) => {
     setDeletingId(cv.id)
     setError('')
     try {
       await deleteUserUploadedCv(cv.id)
-      setCvs((current) => current.filter((item) => item.id !== cv.id))
+      await loadData()
       setDeleteTarget(null)
       setToast({ type: 'success', message: 'Xóa CV thành công.' })
     } catch (deleteError) {
@@ -96,6 +184,30 @@ export default function UploadedCvs() {
     } finally {
       setDeletingId('')
     }
+  }
+
+  const handleSetDefault = async (cv) => {
+    setSettingDefaultId(cv.id)
+    setError('')
+    try {
+      await setUserDefaultResume(cv.id)
+      await loadData()
+      setToast({ type: 'success', message: 'Đã đặt CV mặc định.' })
+    } catch (defaultError) {
+      const message = defaultError.message || 'Không thể đặt CV mặc định.'
+      setError(message)
+      setToast({ type: 'error', message })
+    } finally {
+      setSettingDefaultId('')
+    }
+  }
+
+  const openUpload = () => {
+    if (cvs.length >= maxCvCount) {
+      setToast({ type: 'error', message: `Bạn đã đạt giới hạn ${maxCvCount} CV. Hãy xóa một CV trước khi tải thêm.` })
+      return
+    }
+    setUploadOpen(true)
   }
 
   const resetUploadForm = () => {
@@ -115,8 +227,7 @@ export default function UploadedCvs() {
     resetUploadForm()
   }
 
-  const handleSelectUploadFile = (event) => {
-    const file = event.target.files?.[0] || null
+  const selectUploadFile = (file) => {
     if (uploadPreviewUrl) {
       URL.revokeObjectURL(uploadPreviewUrl)
     }
@@ -134,8 +245,32 @@ export default function UploadedCvs() {
     }
   }
 
+  const handleSelectUploadFile = (event) => selectUploadFile(event.target.files?.[0] || null)
+
+  const handleDrop = (event) => {
+    event.preventDefault()
+    setIsDragging(false)
+    const file = event.dataTransfer.files?.[0]
+    if (file) {
+      if (cvs.length >= maxCvCount) {
+        setToast({ type: 'error', message: `Bạn đã đạt giới hạn ${maxCvCount} CV. Hãy xóa một CV trước khi tải thêm.` })
+        return
+      }
+      if (!/\.(pdf|docx?)$/i.test(file.name)) {
+        setToast({ type: 'error', message: 'Chỉ hỗ trợ file PDF, DOC hoặc DOCX.' })
+        return
+      }
+      selectUploadFile(file)
+      setUploadOpen(true)
+    }
+  }
+
   const handleUpload = async (event) => {
     event.preventDefault()
+    if (cvs.length >= maxCvCount) {
+      setToast({ type: 'error', message: `Bạn chỉ có thể lưu tối đa ${maxCvCount} CV.` })
+      return
+    }
     setIsUploading(true)
     setError('')
     setUploadProgress(0)
@@ -147,10 +282,7 @@ export default function UploadedCvs() {
         isDefault: uploadIsDefault,
         onProgress: setUploadProgress,
       })
-      setCvs((current) => [
-        createdCv,
-        ...current.map((item) => (createdCv.isDefault ? { ...item, isDefault: false } : item)),
-      ])
+      if (createdCv) await loadData()
       setToast({ type: 'success', message: 'Upload CV thành công.' })
       setUploadOpen(false)
       resetUploadForm()
@@ -162,151 +294,162 @@ export default function UploadedCvs() {
   }
 
   return (
-    <div className="bg-[#f7f9fc] text-on-surface">
+    <div className={`candidate-dashboard-shell candidate-dashboard-page uploaded-cvs-shell${darkMode ? ' candidate-dashboard-shell--dark' : ''}`}>
       <DashboardSidebar activeKey="uploaded-cvs" />
-      <main className="lg:ml-64 min-h-screen">
-        <header className="sticky top-0 z-40 flex items-center justify-between border-b border-slate-200 bg-white/90 px-5 py-2.5 backdrop-blur-md">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-500 text-white shadow-sm">
-              <span className="material-symbols-outlined text-[18px]">description</span>
-            </div>
-            <div>
-              <h1 className="text-[22px] font-extrabold leading-none tracking-tight text-slate-900">Thư viện CV</h1>
-              <p className="mt-1 text-sm text-slate-500">Danh sách CV đã lưu từ API /user/resumes.</p>
+      <main className="candidate-dashboard-main">
+        <CandidateDashboardHeader title="CV đã tải lên" subtitle="Quản lý hồ sơ CV của bạn" darkMode={darkMode} onToggleTheme={() => setDarkMode((current) => !current)} />
+
+        <div className="uploaded-cvs-content">
+          <div className="uploaded-cvs-library-heading">
+            <h2>Thư viện CV</h2>
+            <div className="uploaded-cvs-header-actions">
+              <div className="uploaded-cvs-count">
+                <span>Đã tải: <strong>{isLoading ? '...' : cvs.length} / {maxCvCount} CV</strong></span>
+                <span className="uploaded-cvs-count-track" aria-hidden="true">
+                  <span style={{ width: `${Math.min(100, (cvs.length / maxCvCount) * 100)}%` }} />
+                </span>
+                <span className="uploaded-cvs-count-remaining">Còn lại {Math.max(0, maxCvCount - cvs.length)} lượt</span>
+              </div>
+              <button type="button" className="uploaded-cvs-primary" onClick={openUpload} disabled={isLoading || cvs.length >= maxCvCount}>
+                <span className="material-symbols-outlined" aria-hidden="true">upload</span>
+                Tải CV mới
+              </button>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setUploadOpen(true)}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700"
-          >
-            <span className="material-symbols-outlined text-[18px]">upload_file</span>
-            Upload CV
-          </button>
-        </header>
-
-        <div className="p-5">
-          <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-            {[
-              { label: 'Tổng CV', value: stats.total, icon: 'folder_open', tone: 'bg-blue-100 text-blue-600' },
-              { label: 'CV mặc định', value: stats.defaultCount, icon: 'star', tone: 'bg-amber-100 text-amber-600' },
-              { label: 'Đang sử dụng', value: stats.activeCount, icon: 'task_alt', tone: 'bg-emerald-100 text-emerald-600' },
-              { label: 'Đã lưu trữ', value: stats.archivedCount, icon: 'inventory_2', tone: 'bg-violet-100 text-violet-600' },
-            ].map((card) => (
-              <article key={card.label} className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-[15px] font-semibold text-slate-700">{card.label}</p>
-                    <p className="mt-1.5 text-[30px] font-extrabold leading-none text-slate-900">{card.value}</p>
-                  </div>
-                  <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${card.tone}`}>
-                    <span className="material-symbols-outlined text-[22px]">{card.icon}</span>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </section>
-
-          <section className="mt-5 rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-100 p-5">
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                  <h2 className="text-lg font-bold text-slate-900">CV đã tải lên</h2>
-                  <p className="mt-1 text-sm text-slate-500">Hiển thị các trường backend đang cung cấp.</p>
-                </div>
-                <div className="relative w-full lg:w-[360px]">
-                  <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[17px] text-slate-400">search</span>
-                  <input
-                    className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                    placeholder="Tìm theo tên CV..."
-                    type="text"
-                    value={keyword}
-                    onChange={(e) => setKeyword(e.target.value)}
-                  />
-                </div>
+          <div className="uploaded-cvs-toolbar">
+            <div className="uploaded-cvs-filters">
+              <label className="uploaded-cvs-search">
+                <span className="sr-only">Tìm theo tên CV</span>
+                <span className="material-symbols-outlined" aria-hidden="true">search</span>
+                <input type="search" placeholder="Tìm kiếm theo tên CV..." value={keyword} onChange={(event) => setKeyword(event.target.value)} />
+              </label>
+              <CvFilterSelect
+                id="uploaded-cvs-status"
+                label="Trạng thái:"
+                value={statusFilter}
+                onChange={setStatusFilter}
+                className="uploaded-cvs-select--status"
+                options={[
+                  { value: 'all', label: 'Tất cả' },
+                  { value: 'active', label: 'Hoạt động' },
+                  { value: 'default', label: 'Mặc định' },
+                ]}
+              />
+              <CvFilterSelect
+                id="uploaded-cvs-sort"
+                label="Sắp xếp:"
+                value={sortBy}
+                onChange={setSortBy}
+                className="uploaded-cvs-select--sort"
+                options={[
+                  { value: 'newest', label: 'Mới nhất' },
+                  { value: 'oldest', label: 'Cũ nhất' },
+                  { value: 'name', label: 'Tên A-Z' },
+                ]}
+              />
+            </div>
+            <div className="uploaded-cvs-toolbar-tools">
+              <div className="uploaded-cvs-view" role="group" aria-label="Kiểu hiển thị CV">
+                <button type="button" className={viewMode === 'list' ? 'is-active' : ''} aria-label="Dạng danh sách" aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')} title="Dạng danh sách">
+                  <span className="material-symbols-outlined" aria-hidden="true">format_list_bulleted</span>
+                </button>
+                <button type="button" className={viewMode === 'grid' ? 'is-active' : ''} aria-label="Dạng lưới" aria-pressed={viewMode === 'grid'} onClick={() => setViewMode('grid')} title="Dạng lưới">
+                  <span className="material-symbols-outlined" aria-hidden="true">grid_view</span>
+                </button>
+              </div>
+              <div className="uploaded-cvs-storage">
+                <span className="material-symbols-outlined" aria-hidden="true">database</span>
+                <span>
+                  Dung lượng: <strong>{totalSizeBytes === null ? 'Chưa có dữ liệu' : formatFileSize(totalSizeBytes)}</strong>
+                  {fileSizeKnownCount !== null && fileSizeKnownCount < cvs.length && (
+                    <small>{cvs.length - fileSizeKnownCount} CV cũ chưa có thông tin dung lượng</small>
+                  )}
+                </span>
               </div>
             </div>
+          </div>
 
-            {error && (
-              <div className="mx-5 mt-5 rounded-lg border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
-                {error}
-              </div>
-            )}
-
-            <div className="space-y-4 p-5">
-              {isLoading && (
-                <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-10 text-center text-sm font-semibold text-slate-500">
-                  Đang tải danh sách CV...
-                </div>
-              )}
-
-              {!isLoading && filteredCvs.map((cv) => (
-                <article key={cv.id} className="rounded-xl border border-slate-200 bg-white p-4 transition hover:border-blue-200 hover:shadow-sm">
-                  <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-[18px] font-bold text-slate-900">{cv.title}</h3>
-                        {cv.isDefault && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">CV mặc định</span>}
-                        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">{getStatusLabel(cv.status)}</span>
+          {error && <div className="uploaded-cvs-error" role="alert">{error}</div>}
+          {isLoading ? (
+            <div className="uploaded-cvs-empty" role="status">Đang tải danh sách CV...</div>
+          ) : filteredCvs.length ? (
+            <div className={`uploaded-cvs-list ${viewMode === 'grid' ? 'uploaded-cvs-list--grid' : ''}`}>
+              {filteredCvs.map((cv) => {
+                const safeUrl = toSafeResourceUrl(cv.cvUrl)
+                return (
+                  <article key={cv.id} className="uploaded-cvs-item">
+                    <div className="uploaded-cvs-document" aria-hidden="true">
+                      <span className="uploaded-cvs-document-sheet">
+                        <span className="uploaded-cvs-document-type">{cv.fileType === 'CV' ? 'CV' : cv.fileType}</span>
+                        <span className="uploaded-cvs-document-line" />
+                        <span className="uploaded-cvs-document-line" />
+                        <span className="uploaded-cvs-document-line uploaded-cvs-document-line--short" />
+                      </span>
+                    </div>
+                    <div className="uploaded-cvs-details">
+                      <div className="uploaded-cvs-name">
+                        <h2 title={cv.title}>{cv.title}</h2>
+                        {cv.isDefault && <span className="uploaded-cvs-badge uploaded-cvs-badge--default">Mặc định</span>}
+                        <span className="uploaded-cvs-badge uploaded-cvs-badge--active">{getStatusLabel(cv.status)}</span>
                       </div>
-
-                      <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
-                        <div className="rounded-lg bg-slate-50 px-3 py-2">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Định dạng</p>
-                          <p className="mt-1 text-sm font-semibold text-slate-700">{cv.fileType}</p>
-                        </div>
-                        <div className="rounded-lg bg-slate-50 px-3 py-2">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Tạo lúc</p>
-                          <p className="mt-1 text-sm font-semibold text-slate-700">{formatDateTime(cv.createdAt)}</p>
-                        </div>
-                        <div className="rounded-lg bg-slate-50 px-3 py-2">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Cập nhật</p>
-                          <p className="mt-1 text-sm font-semibold text-slate-700">{formatDateTime(cv.updatedAt)}</p>
-                        </div>
+                      <div className="uploaded-cvs-meta">
+                        <span>Định dạng: <strong>{cv.fileType}</strong></span>
+                        <span>Dung lượng: <strong>{formatFileSize(cv.fileSizeBytes)}</strong></span>
+                        <span>Ngày tải: <strong>{formatDateTime(cv.createdAt)}</strong></span>
+                        <span>Cập nhật: <strong>{formatDateTime(cv.updatedAt)}</strong></span>
+                        <span>Đã dùng ứng tuyển: <strong>{cv.usedInApplications} công việc</strong></span>
                       </div>
                     </div>
-
-                    <div className="grid min-w-[220px] grid-cols-2 gap-3 xl:w-[250px] xl:grid-cols-1">
-                      {cv.cvUrl ? (
-                        <button
-                          type="button"
-                          onClick={() => setPreviewCv(cv)}
-                          className="col-span-2 inline-flex h-11 items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-bold text-white transition hover:bg-blue-700 xl:col-span-1"
-                        >
-                          Xem CV
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled
-                          className="col-span-2 inline-flex h-11 items-center justify-center rounded-lg bg-slate-200 px-4 text-sm font-bold text-slate-500 xl:col-span-1"
-                        >
-                          Chưa có file
-                        </button>
+                    <div className="uploaded-cvs-item-actions">
+                      <button type="button" disabled={!safeUrl} onClick={() => setPreviewCv(cv)} title="Xem trực tiếp" aria-label={`Xem ${cv.title}`}>
+                        <span className="material-symbols-outlined" aria-hidden="true">visibility</span><span>Xem trực tiếp</span>
+                      </button>
+                      {safeUrl && (
+                        <a href={safeUrl} target="_blank" rel="noreferrer" download={cv.title} title="Tải xuống" aria-label={`Tải ${cv.title}`}>
+                          <span className="material-symbols-outlined" aria-hidden="true">download</span><span>Tải xuống</span>
+                        </a>
                       )}
                       <button
                         type="button"
-                        onClick={() => setDeleteTarget(cv)}
-                        disabled={deletingId === cv.id}
-                        className="col-span-2 inline-flex h-11 items-center justify-center rounded-lg border border-rose-200 bg-white px-4 text-sm font-bold text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60 xl:col-span-1"
+                        className={`uploaded-cvs-default ${cv.isDefault ? 'is-default' : ''}`}
+                        disabled={cv.isDefault || settingDefaultId === cv.id}
+                        onClick={() => handleSetDefault(cv)}
+                        title={cv.isDefault ? 'CV mặc định hiện tại' : 'Đặt làm CV mặc định'}
                       >
-                        {deletingId === cv.id ? 'Đang xóa...' : 'Xóa CV'}
+                        <span className="material-symbols-outlined" aria-hidden="true">{cv.isDefault ? 'check' : 'star'}</span>
+                        <span>{cv.isDefault ? 'Mặc định' : settingDefaultId === cv.id ? 'Đang lưu...' : 'Đặt mặc định'}</span>
+                      </button>
+                      <button type="button" className="uploaded-cvs-delete" disabled={deletingId === cv.id} onClick={() => setDeleteTarget(cv)} title="Xóa CV" aria-label={`Xóa ${cv.title}`}>
+                        <span className="material-symbols-outlined" aria-hidden="true">delete</span><span>{deletingId === cv.id ? 'Đang xóa...' : 'Xóa'}</span>
                       </button>
                     </div>
-                  </div>
-                </article>
-              ))}
-
-              {!isLoading && filteredCvs.length === 0 && (
-                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-10 text-center">
-                  <p className="text-sm font-semibold text-slate-600">
-                    {keyword.trim() ? 'Không tìm thấy CV phù hợp với từ khóa hiện tại.' : 'Bạn chưa tải CV nào lên.'}
-                  </p>
-                  <p className="mt-1 text-sm text-slate-400">Khi có API upload hoặc màn tạo CV hoàn chỉnh, danh sách sẽ hiển thị tại đây.</p>
-                </div>
-              )}
+                  </article>
+                )
+              })}
             </div>
-          </section>
+          ) : !error ? (
+            <div className="uploaded-cvs-empty">
+              {keyword || statusFilter !== 'all' ? 'Không tìm thấy CV phù hợp. Hãy thử bộ lọc khác.' : 'Bạn chưa tải CV nào lên. Hãy thêm CV để bắt đầu ứng tuyển.'}
+            </div>
+          ) : null}
+
+          <div
+            className={`uploaded-cvs-dropzone ${isDragging ? 'is-dragging' : ''}`}
+            onDragOver={(event) => { event.preventDefault(); setIsDragging(true) }}
+            onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setIsDragging(false) }}
+            onDrop={handleDrop}
+          >
+            <span className="material-symbols-outlined" aria-hidden="true">cloud_upload</span>
+            <button type="button" onClick={openUpload} disabled={cvs.length >= maxCvCount}>Kéo thả file CV vào đây hoặc nhấp để chọn file</button>
+            <p>Hỗ trợ PDF, DOC, DOCX · Tối đa 64 MB mỗi file</p>
+          </div>
+          <aside className="uploaded-cvs-tips">
+            <span className="material-symbols-outlined" aria-hidden="true">lightbulb</span>
+            <div>
+              <h2>Mẹo tối ưu CV ứng tuyển</h2>
+              <p>Sử dụng PDF để giữ nguyên bố cục, cập nhật kinh nghiệm mới nhất và đặt tên CV rõ ràng để dễ quản lý.</p>
+            </div>
+          </aside>
         </div>
       </main>
 
@@ -339,7 +482,6 @@ export default function UploadedCvs() {
             <iframe
               title={`Preview ${previewCv.title}`}
               src={toSafeResourceUrl(previewCv.cvUrl) || undefined}
-              sandbox="allow-same-origin allow-downloads"
               className="min-h-0 flex-1 border-0 bg-slate-100"
             />
           </div>
@@ -369,13 +511,16 @@ export default function UploadedCvs() {
 
                 <label className="block">
                   <span className="text-sm font-semibold text-slate-700">File CV</span>
-                  <input
-                    className="mt-2 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-blue-700"
+                    <input
+                      className="mt-2 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-blue-700"
                     type="file"
                     accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                     onChange={handleSelectUploadFile}
                     disabled={isUploading}
-                  />
+                    />
+                    {cvs.length >= maxCvCount && (
+                      <span className="mt-2 block text-xs font-semibold text-rose-600">Đã đạt giới hạn {maxCvCount} CV. Xóa một CV để tải file mới.</span>
+                    )}
                 </label>
 
                 <label className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">
@@ -441,13 +586,28 @@ export default function UploadedCvs() {
                   <span className="material-symbols-outlined text-[20px]">close</span>
                 </button>
               </div>
-              {uploadPreviewUrl ? (
-              <iframe
-                title="Preview CV upload"
-                src={toSafeResourceUrl(uploadPreviewUrl) || undefined}
-                sandbox="allow-same-origin allow-downloads"
-                className="min-h-0 flex-1 border-0 bg-white"
-              />
+              {uploadPreviewUrl && uploadFile?.type === 'application/pdf' ? (
+                <iframe
+                  title="Preview CV upload"
+                  src={toSafeResourceUrl(uploadPreviewUrl) || undefined}
+                  className="min-h-0 flex-1 border-0 bg-white"
+                />
+              ) : uploadPreviewUrl ? (
+                <div className="flex flex-1 items-center justify-center p-6 text-center">
+                  <div className="max-w-sm">
+                    <span className="material-symbols-outlined text-[44px] text-slate-400">draft</span>
+                    <p className="mt-2 text-sm font-semibold text-slate-700">Đã chọn file {uploadFile?.name.split('.').pop()?.toUpperCase()}</p>
+                    <p className="mt-1 text-sm text-slate-500">Trình duyệt không hỗ trợ xem trước định dạng này. File vẫn có thể tải lên bình thường.</p>
+                    <a
+                      href={uploadPreviewUrl}
+                      download={uploadFile?.name}
+                      className="mt-4 inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+                      Mở/tải file
+                    </a>
+                  </div>
+                </div>
               ) : (
                 <div className="flex flex-1 items-center justify-center p-6 text-center">
                   <div>
@@ -503,4 +663,3 @@ export default function UploadedCvs() {
     </div>
   )
 }
-

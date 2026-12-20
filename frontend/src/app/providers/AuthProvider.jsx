@@ -22,6 +22,7 @@ export function AuthProvider({ children }) {
     setIsAuthenticated(false)
     queryClient.removeQueries({ queryKey: queryKeys.profile.me })
     queryClient.removeQueries({ queryKey: queryKeys.profile.detail })
+    queryClient.removeQueries({ queryKey: ['employer', 'company'] })
     useFavoriteStore.getState().clear()
   }, [queryClient])
 

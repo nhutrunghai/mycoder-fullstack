@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import DashboardSidebar from '../../components/DashboardSidebar.jsx'
-import EmployerTopBar from '../../components/EmployerTopBar.jsx'
 import Toast from '../../components/Toast.jsx'
 import { loadEmployerApplicationDetail, updateEmployerApplicationStatus } from '../../data/apiClient.js'
 import { toSafeImageUrl, toSafeResourceUrl } from '../../utils/safeUrl.js'
@@ -128,17 +126,16 @@ export default function EmployerCandidateDetail() {
   }
 
   return (
-    <div className="dashboard-copy-font min-h-screen bg-[#F9FAFB] text-slate-900">
-      <DashboardSidebar activeKey="received-cv" />
-      <main className="min-h-screen bg-[#F9FAFB] lg:ml-64">
-        <EmployerTopBar />
+    <div className="employer-dashboard-page">
+
+      <div>
+
         <div className="px-4 py-5 lg:px-6 lg:py-7">
         <Toast toast={toast} onClose={() => setToast(null)} />
 
         <section className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           <div>
             <p className="text-sm font-semibold text-blue-600">Hồ sơ đã nhận</p>
-            <h1 className="mt-1 text-[34px] font-extrabold tracking-tight text-slate-950">Chi tiết ứng viên</h1>
             <p className="mt-2 text-sm text-slate-500">Xem hồ sơ, CV và cập nhật trạng thái tuyển dụng.</p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -326,7 +323,7 @@ export default function EmployerCandidateDetail() {
           </div>
         )}
         </div>
-      </main>
+      </div>
 
       {previewCvOpen && detail?.resumeSnapshot?.cv_url && (
         <div className="fixed inset-0 z-[80] bg-slate-950/60 px-4 py-6 backdrop-blur-sm">

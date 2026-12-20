@@ -69,6 +69,22 @@ export const getMyAppliedJobsValidator = z.object({
   query: z.object({
     page: z.coerce.number().int().min(1).optional().default(1),
     limit: z.coerce.number().int().min(1).max(100).optional().default(10),
-    status: z.enum(applicationStatusValues).optional()
+    status: z.enum(applicationStatusValues).optional(),
+    keyword: z.string().trim().max(160).optional(),
+    days: z.enum(['30', '90']).optional(),
+    salary: z.enum(['negotiable', 'under-20', '20-40', 'above-40']).optional()
+  })
+})
+
+export const listCompanyApplicationsValidator = getCompanyJobApplicationsValidator.extend({
+  query: getCompanyJobApplicationsValidator.shape.query.extend({
+    keyword: z.string().trim().max(160).optional(),
+    job_id: z.string().regex(/^[a-fA-F0-9]{24}$/).optional()
+  })
+})
+
+export const reviewCompanyApplicationsValidator = z.object({
+  body: z.object({
+    application_ids: z.array(z.string().regex(/^[a-fA-F0-9]{24}$/)).min(1).max(15)
   })
 })

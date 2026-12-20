@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Toast from '../../components/Toast.jsx'
-import DashboardSidebar from '../../components/DashboardSidebar.jsx'
-import EmployerTopBar from '../../components/EmployerTopBar.jsx'
 import { formatCurrencyVi as formatMoney, formatDateTimeVi as formatDateTime } from '../../utils/formatters.js'
 import {
   getPromotionDurationDays,
@@ -67,12 +65,12 @@ export default function EmployerJobPromotionDetail() {
   }
 
   return (
-    <div className="dashboard-copy-font min-h-screen bg-[#F9FAFB] text-slate-900">
+    <div className="employer-dashboard-page">
       <Toast toast={toast} onClose={() => setToast(null)} />
-      <DashboardSidebar activeKey="job-promotions" />
 
-      <main className="min-h-screen bg-[#F9FAFB] lg:ml-64">
-        <EmployerTopBar />
+
+      <div>
+
 
         <div className="space-y-4 px-4 py-5 lg:px-6 lg:py-8">
           <EmployerSectionTabs />
@@ -123,7 +121,7 @@ export default function EmployerJobPromotionDetail() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => navigate('/wallet/top-up')}
+                      onClick={() => navigate('/employer-wallet')}
                       className="inline-flex h-11 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
                     >
                       Nạp thêm vào ví
@@ -134,7 +132,7 @@ export default function EmployerJobPromotionDetail() {
             </section>
           ) : null}
         </div>
-      </main>
+      </div>
     </div>
   )
 }

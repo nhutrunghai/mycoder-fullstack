@@ -155,48 +155,71 @@ function CompanyShowcase({ companies }) {
           {visibleCompanies.length > 0 ? (
             <div
               className="company-showcase-slider"
-              ref={viewportRef}
               role="region"
               aria-roledescription="carousel"
               aria-label="Danh sách doanh nghiệp nổi bật"
             >
-              <div className="company-showcase-track">
-                {Array.from({ length: pageCount }, (_, pageIndex) => {
-                  const pageCompanies = visibleCompanies.slice(
-                    pageIndex * SHOWCASE_PAGE_SIZE,
-                    (pageIndex + 1) * SHOWCASE_PAGE_SIZE,
-                  )
-                  const [featured, ...otherCompanies] = pageCompanies
-                  const sideCompanies = otherCompanies.slice(0, 6)
-                  const bottomCompanies = otherCompanies.slice(6, 9)
-                  const isActive = pageIndex === currentPage
+              {pageCount > 1 && (
+                <>
+                  <button
+                    className="company-showcase-side-button is-prev"
+                    type="button"
+                    aria-label="Trang doanh nghiệp trước"
+                    title="Trang trước"
+                    onClick={() => carousel?.scrollPrev()}
+                  >
+                    <Icon>chevron_left</Icon>
+                  </button>
+                  <button
+                    className="company-showcase-side-button is-next"
+                    type="button"
+                    aria-label="Trang doanh nghiệp tiếp theo"
+                    title="Trang tiếp theo"
+                    onClick={() => carousel?.scrollNext()}
+                  >
+                    <Icon>chevron_right</Icon>
+                  </button>
+                </>
+              )}
+              <div className="company-showcase-viewport" ref={viewportRef}>
+                <div className="company-showcase-track">
+                  {Array.from({ length: pageCount }, (_, pageIndex) => {
+                    const pageCompanies = visibleCompanies.slice(
+                      pageIndex * SHOWCASE_PAGE_SIZE,
+                      (pageIndex + 1) * SHOWCASE_PAGE_SIZE,
+                    )
+                    const [featured, ...otherCompanies] = pageCompanies
+                    const sideCompanies = otherCompanies.slice(0, 6)
+                    const bottomCompanies = otherCompanies.slice(6, 9)
+                    const isActive = pageIndex === currentPage
 
-                  return (
-                    <div
-                      className="company-showcase-slide"
-                      key={pageIndex}
-                      role="group"
-                      aria-roledescription="slide"
-                      aria-label={`${pageIndex + 1} / ${pageCount}`}
-                      aria-hidden={!isActive}
-                      inert={!isActive}
-                    >
-                      <div className={`company-showcase-content${pageCompanies.length <= 2 ? ' is-compact' : ''}`}>
-                        <FeaturedCompany company={featured} />
-                        {sideCompanies.length > 0 && (
-                          <ul className="company-showcase-grid" aria-label="Các doanh nghiệp đang tuyển dụng">
-                            {sideCompanies.map((company) => <CompanyTile key={company.id} company={company} />)}
+                    return (
+                      <div
+                        className="company-showcase-slide"
+                        key={pageIndex}
+                        role="group"
+                        aria-roledescription="slide"
+                        aria-label={`${pageIndex + 1} / ${pageCount}`}
+                        aria-hidden={!isActive}
+                        inert={!isActive}
+                      >
+                        <div className={`company-showcase-content${pageCompanies.length <= 2 ? ' is-compact' : ''}`}>
+                          <FeaturedCompany company={featured} />
+                          {sideCompanies.length > 0 && (
+                            <ul className="company-showcase-grid" aria-label="Các doanh nghiệp đang tuyển dụng">
+                              {sideCompanies.map((company) => <CompanyTile key={company.id} company={company} />)}
+                            </ul>
+                          )}
+                        </div>
+                        {bottomCompanies.length > 0 && (
+                          <ul className="company-showcase-bottom-grid" aria-label="Thêm doanh nghiệp đang tuyển dụng">
+                            {bottomCompanies.map((company) => <CompanyTile key={company.id} company={company} />)}
                           </ul>
                         )}
                       </div>
-                      {bottomCompanies.length > 0 && (
-                        <ul className="company-showcase-bottom-grid" aria-label="Thêm doanh nghiệp đang tuyển dụng">
-                          {bottomCompanies.map((company) => <CompanyTile key={company.id} company={company} />)}
-                        </ul>
-                      )}
-                    </div>
-                  )
-                })}
+                    )
+                  })}
+                </div>
               </div>
             </div>
           ) : <p className="company-showcase-empty">Không có doanh nghiệp phù hợp với địa điểm này.</p>}

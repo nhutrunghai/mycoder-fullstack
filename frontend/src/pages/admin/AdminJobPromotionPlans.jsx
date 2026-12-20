@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout.jsx'
 import AdminModal from '../../components/admin/AdminModal.jsx'
 import AdminConfirmDialog from '../../components/admin/AdminConfirmDialog.jsx'
+import AdminTable from '../../components/admin/AdminTable.jsx'
 import Toast from '../../components/Toast.jsx'
+import { downloadAdminData, planPayload, readPlanImport, searchableText, validatePlanImport } from '../../utils/adminTableData.js'
 import {
   createAdminJobPromotionPlan,
   deleteAdminJobPromotionPlan,
@@ -39,6 +41,15 @@ export default function AdminJobPromotionPlans() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState(null)
+  const [keyword, setKeyword] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const [detailPlan, setDetailPlan] = useState(null)
+  const [importPreview, setImportPreview] = useState(null)
+  const [importResult, setImportResult] = useState(null)
+  const [importing, setImporting] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const fileRef = useRef(null)
 
   // Confirm dialog state
   const [confirmDialog, setConfirmDialog] = useState({
@@ -76,6 +87,44 @@ export default function AdminJobPromotionPlans() {
     return { total, active, inactive, totalPromotions, activePromotions }
   }, [plans])
 
+  const filteredPlans = useMemo(() => plans.filter((plan) => searchableText(`${plan.name} ${plan.code} ${plan.description || ''}`).includes(searchableText(keyword.trim()))), [plans, keyword])
+  const totalPages = Math.max(1, Math.ceil(filteredPlans.length / pageSize))
+  const currentPage = Math.min(page, totalPages)
+  const pagePlans = filteredPlans.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+
+  const handleImportFile = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    try {
+      const rows = validatePlanImport(await readPlanImport(file))
+      const existing = new Set(plans.map((plan) => plan.code))
+      const duplicates = rows.filter((row) => existing.has(row.code))
+      if (duplicates.length) throw new Error(`Mã đã tồn tại: ${duplicates.map((row) => row.code).join(', ')}. Không có dữ liệu nào được nhập.`)
+      setImportPreview(rows)
+    } catch (error) {
+      setToast({ type: 'error', message: error instanceof SyntaxError ? 'Nội dung file không hợp lệ.' : error.message })
+    }
+  }
+
+  const confirmImport = async () => {
+    if (importing || !importPreview) return
+    setImporting(true)
+    const report = []
+    for (const plan of importPreview) {
+      try {
+        await createAdminJobPromotionPlan(plan)
+        report.push({ code: plan.code, success: true })
+      } catch (error) {
+        report.push({ code: plan.code, success: false, message: error.message })
+      }
+    }
+    await loadPlans()
+    setImportPreview(null)
+    setImporting(false)
+    setImportResult(report)
+  }
+
   const handleOpenCreate = () => {
     setEditingId('')
     setForm(emptyForm)
@@ -101,6 +150,7 @@ export default function AdminJobPromotionPlans() {
 
   const handleSave = async (event) => {
     event.preventDefault()
+    if (saving) return
     setSaving(true)
     const normalizedCode = form.code.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-')
     const payload = {
@@ -251,10 +301,33 @@ export default function AdminJobPromotionPlans() {
         </div>
       </section>
 
+      <div className="admin-record-toolbar">
+        <input data-admin-search type="search" aria-label="Tìm gói quảng cáo" placeholder="Tìm theo tên, mã hoặc mô tả..." value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(1) }} />
+        <button type="button" onClick={() => fileRef.current?.click()}>Nhập JSON / Excel / XML</button>
+        <input ref={fileRef} type="file" accept=".json,.xlsx,.xml" hidden onChange={handleImportFile} />
+        <button type="button" onClick={() => { downloadAdminData('mau-goi-quang-cao', [{ ...emptyForm, daily_price: 50000, min_duration_days: 1, max_duration_days: 30, default_priority: 100, sort_order: 0 }]).catch((error) => setToast({ type: 'error', message: error.message })) }}>Tải mẫu JSON</button>
+      </div>
       {/* Plans Table */}
       <section className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <AdminTable
+            tableId="promotion-plans"
+            records={pagePlans}
+            disabled={loading || saving || importing || confirming}
+            scopeKey={[currentPage, keyword, pageSize]}
+            exportRows={(rows) => rows.map(planPayload)}
+            exportFormats={['json', 'csv', 'xlsx', 'xml']}
+            onExportError={(error) => setToast({ type: 'error', message: error.message })}
+            onView={setDetailPlan}
+            onEdit={handleOpenEdit}
+            onCreate={handleOpenCreate}
+            formId="admin-plan-form"
+            onBulkComplete={loadPlans}
+            bulkActions={[
+              { key: 'delete', label: 'Xóa', icon: 'delete', danger: true, description: 'Gói đã phát sinh chiến dịch sẽ không bị xóa.', run: (plan) => deleteAdminJobPromotionPlan(plan._id) },
+            ]}
+            className="w-full text-left text-xs"
+          >
             <thead className="border-b border-slate-200 bg-slate-50/70 text-slate-500 font-semibold uppercase tracking-wider text-[11px]">
               <tr>
                 <th className="py-3 px-4">Gói quảng cáo</th>
@@ -267,7 +340,7 @@ export default function AdminJobPromotionPlans() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {plans.map((plan) => (
+              {pagePlans.map((plan) => (
                 <tr key={plan._id} className="hover:bg-slate-50/70 transition">
                   {/* Name & Code */}
                   <td className="py-3 px-4">
@@ -332,6 +405,7 @@ export default function AdminJobPromotionPlans() {
                   {/* Actions */}
                   <td className="py-3 px-4 text-right whitespace-nowrap">
                     <div className="inline-flex items-center gap-1.5">
+                      <button type="button" onClick={() => setDetailPlan(plan)} className="inline-flex h-7 items-center justify-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50">Chi tiết</button>
                       <button
                         type="button"
                         onClick={() => handleOpenEdit(plan)}
@@ -363,24 +437,40 @@ export default function AdminJobPromotionPlans() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </AdminTable>
 
-          {!plans.length && (
+          {!filteredPlans.length && (
             <div className="py-12 text-center text-xs font-medium text-slate-400">
-              {loading ? 'Đang tải danh sách gói quảng cáo...' : 'Chưa có gói quảng cáo nào được tạo.'}
+              {loading ? 'Đang tải danh sách gói quảng cáo...' : 'Không tìm thấy gói quảng cáo phù hợp.'}
             </div>
           )}
         </div>
+        <div className="admin-record-footer">
+          <span>Trang {currentPage} / {totalPages} · Tổng {filteredPlans.length} gói</span>
+          <div className="flex items-center gap-2">
+            <label>Số dòng: <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1) }}><option value={10}>10</option><option value={15}>15</option></select></label>
+            <button type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Trước</button>
+            <button type="button" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)}>Sau</button>
+          </div>
+        </div>
       </section>
 
+      <AdminModal open={Boolean(detailPlan)} onClose={() => setDetailPlan(null)} title="Chi tiết gói quảng cáo" subtitle={detailPlan?.name || ''}>
+        {detailPlan && <dl className="grid grid-cols-2 gap-3 text-sm">{Object.entries(planPayload(detailPlan)).map(([key, value]) => <div key={key}><dt className="text-slate-500">{key}</dt><dd className="font-medium text-slate-900">{String(value)}</dd></div>)}</dl>}
+      </AdminModal>
+      <AdminConfirmDialog open={Boolean(importPreview)} onClose={() => { if (!importing) setImportPreview(null) }} onConfirm={confirmImport} confirming={importing} title="Xác nhận nhập gói quảng cáo" confirmLabel="Nhập dữ liệu" tone="primary" description={`Tạo ${importPreview?.length || 0} gói từ file. Gói đã tồn tại không bị ghi đè; kết quả từng dòng sẽ được thông báo.`} />
+      <AdminModal open={Boolean(importResult)} onClose={() => setImportResult(null)} title="Kết quả nhập dữ liệu">
+        <p className="mb-3 text-sm">Thành công: {importResult?.filter((item) => item.success).length || 0} · Thất bại: {importResult?.filter((item) => !item.success).length || 0}</p>
+        <ul className="max-h-80 space-y-2 overflow-y-auto text-xs">{importResult?.map((item) => <li key={item.code} className={item.success ? 'text-emerald-700' : 'text-rose-700'}>{item.code}: {item.success ? 'Thành công' : item.message}</li>)}</ul>
+      </AdminModal>
       {/* Create / Edit Modal (Centered) */}
       <AdminModal
         open={formOpen}
-        onClose={() => setFormOpen(false)}
+        onClose={() => { if (!saving) setFormOpen(false) }}
         title={editingId ? 'Chỉnh sửa gói quảng cáo' : 'Tạo gói quảng cáo mới'}
         subtitle="Cấu hình tên gọi, mức giá theo ngày, thời lượng và độ ưu tiên xếp hạng trên hệ thống."
       >
-        <form onSubmit={handleSave} className="space-y-4 text-xs">
+        <form id="admin-plan-form" onSubmit={handleSave} className="space-y-4 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block font-medium text-slate-700 mb-1">
@@ -388,6 +478,7 @@ export default function AdminJobPromotionPlans() {
               </label>
               <input
                 value={form.name}
+                maxLength={100}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 placeholder="Ví dụ: Nổi bật trang chủ - Tiêu chuẩn"
                 required
@@ -401,6 +492,7 @@ export default function AdminJobPromotionPlans() {
               </label>
               <input
                 value={form.code}
+                maxLength={50}
                 onChange={(e) => setForm({ ...form, code: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })}
                 placeholder="homepage-standard, top-vip..."
                 required
@@ -491,6 +583,7 @@ export default function AdminJobPromotionPlans() {
             <label className="block font-medium text-slate-700 mb-1">Mô tả quyền lợi gói</label>
             <textarea
               value={form.description}
+              maxLength={500}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
               placeholder="Hiển thị tin tuyển dụng trong khu vực nổi bật trên trang chủ, tiếp cận hàng ngàn ứng viên mỗi ngày..."
               rows={2}
@@ -515,6 +608,7 @@ export default function AdminJobPromotionPlans() {
             <button
               type="button"
               onClick={() => setFormOpen(false)}
+              disabled={saving}
               className="h-8 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
             >
               Hủy
@@ -533,12 +627,17 @@ export default function AdminJobPromotionPlans() {
       {/* Confirmation Dialog */}
       <AdminConfirmDialog
         open={confirmDialog.open}
-        onClose={() => setConfirmDialog((prev) => ({ ...prev, open: false }))}
+        onClose={() => { if (!confirming) setConfirmDialog((prev) => ({ ...prev, open: false })) }}
+        confirming={confirming}
         onConfirm={async () => {
-          if (confirmDialog.action) {
-            await confirmDialog.action()
+          if (confirming) return
+          setConfirming(true)
+          try {
+            await confirmDialog.action?.()
+            setConfirmDialog((prev) => ({ ...prev, open: false }))
+          } finally {
+            setConfirming(false)
           }
-          setConfirmDialog((prev) => ({ ...prev, open: false }))
         }}
         title={confirmDialog.title}
         confirmLabel={confirmDialog.confirmLabel}

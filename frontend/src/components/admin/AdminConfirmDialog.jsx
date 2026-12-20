@@ -8,6 +8,7 @@ export default function AdminConfirmDialog({
   description,
   confirmLabel = 'Xác nhận',
   confirming = false,
+  confirmDisabled = false,
   tone = 'danger',
   children,
 }) {
@@ -35,7 +36,7 @@ export default function AdminConfirmDialog({
           <button
             type="button"
             onClick={onConfirm}
-            disabled={confirming}
+            disabled={confirming || confirmDisabled}
             className={`h-8 rounded-lg px-3.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${confirmClass}`}
           >
             {confirming ? 'Đang xử lý...' : confirmLabel}

@@ -8,6 +8,7 @@ import PublicHeader from '../components/layout/PublicHeader.jsx'
 import PublicFooter from '../components/layout/PublicFooter.jsx'
 import PublicJobSearchBand from '../components/PublicJobSearchBand.jsx'
 import PublicJobSearch from '../components/PublicJobSearch.jsx'
+import LocationSelect from '../components/home/LocationSelect.jsx'
 import { jobSearchTypes, useJobSearchCategories } from '../components/jobSearchOptions.js'
 import useCurrentUser from '../hooks/useCurrentUser.js'
 import { useFavoriteStore } from '../stores/useFavoriteStore.js'
@@ -45,6 +46,13 @@ const postedTimeOptions = [
 
 const VISIBLE_CATEGORIES = 6
 const suggestedKeywords = ['frontend developer', 'backend developer', 'manual tester', 'devops engineer', 'business analyst']
+const sortOptions = [
+  { label: 'Search by AI', value: 'relevance' },
+  { label: 'Ngày đăng', value: 'published_at' },
+  { label: 'Ngày cập nhật', value: 'updated_at' },
+  { label: 'Lương cao đến thấp', value: 'salary_desc' },
+  { label: 'Cần tuyển gấp', value: 'urgent' },
+]
 
 function FilterRadioGroup({ label, name, value, options, onChange, compact = false, children }) {
   return (
@@ -262,24 +270,22 @@ export default function SearchJobs() {
                 </button>
               ))}
             </div>
-            <label className="flex min-h-10 items-center gap-2 text-sm font-medium text-slate-700">
+            <div className="search-sort-control">
               <span className="flex shrink-0 items-center gap-1.5">
                 <span className="material-symbols-outlined text-[18px] text-slate-600" aria-hidden="true">sort</span>
                 Sắp xếp theo:
               </span>
-              <select
+              <LocationSelect
+                idPrefix="search-sort"
+                label="Sắp xếp kết quả tìm kiếm"
+                labelClassName="sr-only"
+                className="search-sort-dropdown"
+                triggerClassName="search-sort-select"
+                options={sortOptions}
                 value={searchFilters.sort_by}
-                onChange={(event) => updateSearchParams({ sort_by: event.target.value })}
-                className="search-sort-select"
-                aria-label="Sắp xếp kết quả tìm kiếm"
-              >
-                <option value="relevance">Search by AI</option>
-                <option value="published_at">Ngày đăng</option>
-                <option value="updated_at">Ngày cập nhật</option>
-                <option value="salary_desc">Lương cao đến thấp</option>
-                <option value="urgent">Cần tuyển gấp</option>
-              </select>
-            </label>
+                onChange={(value) => updateSearchParams({ sort_by: value })}
+              />
+            </div>
           </div>
           <div className="mb-3 border-b border-slate-200 pb-3">
             <div>

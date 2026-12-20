@@ -14,7 +14,8 @@ import {
   createResumeController,
   deleteResumeController,
   getMyResumesController,
-  getResumeDetailController
+  getResumeDetailController,
+  setDefaultResumeController
 } from '~/controllers/client/resume.controller'
 import {
   getFavoriteJobsController,
@@ -53,6 +54,7 @@ userRouter.patch('/profile/avatar', isAuthorized, writeLimiter, validate(updateU
 userRouter.post('/resumes', isAuthorized, writeLimiter, validate(createResumeValidator), createResumeController)
 userRouter.get('/resumes', isAuthorized, getMyResumesController)
 userRouter.get('/resumes/:resumeId', isAuthorized, validate(getResumeDetailValidator), getResumeDetailController)
+userRouter.patch('/resumes/:resumeId/default', isAuthorized, writeLimiter, validate(getResumeDetailValidator), setDefaultResumeController)
 userRouter.delete('/resumes/:resumeId', isAuthorized, writeLimiter, validate(getResumeDetailValidator), deleteResumeController)
 userRouter.get('/setting', isAuthorized, getSettingUserController)
 userRouter.patch('/setting', isAuthorized, accountLimiter, validate(updateSettingUserValidator), updateSettingUserController)

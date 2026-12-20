@@ -1,6 +1,7 @@
 import { refreshAccessToken } from '../api/tokenRefresh.js'
 import { genUploader } from 'uploadthing/client'
 import { repairText } from '../utils/textRepair.js'
+import { profileText } from '../utils/profileText.js'
 import { buildApiUrl, clearClientAuthSession, createJsonHeaders, getAccessToken, getApiOrigin } from '../config/api'
 
 const FAVORITE_CACHE_TTL = 30000
@@ -267,6 +268,9 @@ function normalizePublicJob(job) {
     company: repairText(company.company_name || job.company_name || job.company || '\u0110ang c\u1eadp nh\u1eadt'),
     avatar: company.logo || job.logo || job.avatar || 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=96&h=96&fit=crop',
     salary: formatSalary(job.salary),
+    salaryMin: typeof job.salary?.min === 'number' ? job.salary.min : null,
+    salaryMax: typeof job.salary?.max === 'number' ? job.salary.max : null,
+    salaryCurrency: job.salary?.currency || 'VND',
     location: repairText(job.location || company.address || '\u0110ang c\u1eadp nh\u1eadt'),
     status: applicationStatus ? mapApplicationStatus(applicationStatus) : mapJobLifecycleStatus(job.status),
     postedAt: formatRelativeTime(job.published_at),
@@ -314,6 +318,9 @@ function normalizeJobDetail(job, company, myApplication) {
     company: repairText(company?.company_name || '\u0110ang c\u1eadp nh\u1eadt'),
     avatar: company?.logo || job.logo || '',
     salary: formatSalary(job.salary),
+    salaryMin: typeof job.salary?.min === 'number' ? job.salary.min : null,
+    salaryMax: typeof job.salary?.max === 'number' ? job.salary.max : null,
+    salaryCurrency: job.salary?.currency || 'VND',
     deadline: formatDate(job.expired_at),
     location: repairText(job.location || company?.address || '\u0110ang c\u1eadp nh\u1eadt'),
     experience: mapLevel(job.level),
@@ -389,6 +396,7 @@ function normalizeAppliedJobItem(item) {
     status: item.status,
     applied_at: item.applied_at,
     updated_at: item.updated_at,
+    resume_snapshot: item.resume_snapshot,
   }
   const merged = {
     ...baseJob,
@@ -397,21 +405,29 @@ function normalizeAppliedJobItem(item) {
     application_status: item.status || item.application_status || application?.status,
   }
   const normalized = normalizePublicJob(merged)
+  const resumeUrl = application?.resume_snapshot?.cv_url || ''
+  let resumeFileName = ''
+  try {
+    resumeFileName = decodeURIComponent(new URL(resumeUrl).pathname.split('/').pop() || '')
+  } catch {
+    resumeFileName = resumeUrl.split('/').pop()?.split('?')[0] || ''
+  }
 
   return {
     ...normalized,
     applicationId: item._id || application?._id || '',
     rawStatus: item.status || application?.status || '',
+    resumeFileName,
   }
 }
 
-async function normalizeAppliedJobItemWithDetail(item) {
+async function normalizeAppliedJobItemWithDetail(item, { noCache = false } = {}) {
   const normalized = normalizeAppliedJobItem(item)
   const jobId = normalizeObjectId(normalized.backendId || normalized.id)
   if (!isMongoObjectId(jobId)) return normalized
 
   try {
-    const payload = await requestJson(`/jobs/${encodeURIComponent(jobId)}`, { auth: true })
+    const payload = await requestJson(`/jobs/${encodeURIComponent(jobId)}`, { auth: true, noCache })
     const detailJob = payload?.data?.job
     const company = payload?.data?.company
     const application = item.my_application || item.application || {
@@ -419,6 +435,7 @@ async function normalizeAppliedJobItemWithDetail(item) {
       status: item.status,
       applied_at: item.applied_at,
       updated_at: item.updated_at,
+      resume_snapshot: item.resume_snapshot,
     }
 
     if (!detailJob) return normalized
@@ -430,6 +447,10 @@ async function normalizeAppliedJobItemWithDetail(item) {
       status: normalized.status,
       appliedAt: normalized.appliedAt,
       updatedAt: normalized.updatedAt,
+      salaryMin: normalized.salaryMin,
+      salaryMax: normalized.salaryMax,
+      salaryCurrency: normalized.salaryCurrency,
+      resumeFileName: normalized.resumeFileName,
     }
   } catch {
     return normalized
@@ -601,11 +622,11 @@ export async function loadPublicCompany(id, { page = 1, q = '', location = '', c
   return {
     company: {
       id: normalizeObjectId(data.company._id),
-      name: repairText(data.company.company_name),
+      name: profileText(repairText(data.company.company_name)),
       logo: data.company.logo || '',
       website: data.company.website || '',
-      address: repairText(data.company.address || ''),
-      description: repairText(data.company.description || ''),
+      address: profileText(repairText(data.company.address || '')),
+      description: profileText(repairText(data.company.description || '')),
       verified: data.company.verified === true,
     },
     jobs: (data.jobs || []).map((job) => ({
@@ -629,17 +650,20 @@ export async function loadOtherJobDetails(currentId) {
   return getPublicJobsFromPayload(payload).filter((item) => String(item.id) !== String(currentId))
 }
 
-export async function loadAppliedJobs({ status, page = 1, limit = 100, withPagination = false } = {}) {
+export async function loadAppliedJobs({ status, keyword, days, salary, page = 1, limit = 100, withPagination = false, noCache = false } = {}) {
   const params = new URLSearchParams({
     page: String(page),
     limit: String(limit),
   })
   if (status) params.set('status', status)
-
-  const payload = await requestJson(`/jobs/me/applied?${params.toString()}`, { auth: true })
+  if (keyword?.trim()) params.set('keyword', keyword.trim())
+  if (days) params.set('days', days)
+  if (salary) params.set('salary', salary)
+  const payload = await requestJson(`/jobs/me/applied?${params.toString()}`, { auth: true, noCache })
   const items = getAppliedItems(payload?.data)
   const result = {
-    jobs: await Promise.all(items.map((item) => normalizeAppliedJobItemWithDetail(item))),
+    jobs: await Promise.all(items.map((item) => normalizeAppliedJobItemWithDetail(item, { noCache }))),
+    stats: payload?.data?.stats,
     pagination: payload?.data?.pagination || {
       page,
       limit,
@@ -829,8 +853,15 @@ export async function loadCandidateDashboardSnapshot() {
       pending: items.filter((item) =>
         ['submitted', 'reviewing', 'shortlisted', 'interviewing'].includes(getApplicationStatus(item))
       ).length,
+      pipeline: {
+        submitted: items.filter((item) => getApplicationStatus(item) === 'submitted').length,
+        reviewing: items.filter((item) => ['reviewing', 'shortlisted'].includes(getApplicationStatus(item))).length,
+        interviewing: items.filter((item) => getApplicationStatus(item) === 'interviewing').length,
+        hired: items.filter((item) => getApplicationStatus(item) === 'hired').length,
+      },
     },
     recentActivities: sortedItems.slice(0, 5).map((item) => mapApplicationActivity(item)),
+    recentApplications: sortedItems.slice(0, 10).map(normalizeAppliedJobItem),
   }
 }
 
@@ -1217,68 +1248,39 @@ export async function loadEmployerJobApplications({ jobId, status, page = 1, lim
   }
 }
 
-export async function loadEmployerReceivedApplications({ status, keyword = '', page = 1, limit = 10 } = {}) {
-  const jobsPayload = await requestJson('/company/jobs?page=1&limit=100', { auth: true })
-  const jobs = getCompanyJobsFromPayload(jobsPayload)
-  const normalizedKeyword = keyword.trim().toLowerCase()
-
-  const results = await Promise.all(
-    jobs.map(async (job) => {
-      const jobId = normalizeObjectId(job?._id || job?.id)
-      if (!jobId) return []
-
-      const params = new URLSearchParams({
-        page: '1',
-        limit: '100',
-      })
-      if (status) params.set('status', status)
-
-      const payload = await requestJson(`/company/jobs/${encodeURIComponent(jobId)}/applications?${params.toString()}`, {
-        auth: true,
-      }).catch(() => null)
-
-      return getCompanyApplicationsFromPayload(payload).map((application) => {
-        const applicant = normalizeEmployerApplicant(application)
-        return {
-          ...applicant,
-          jobId,
-          jobTitle: job?.title || 'Tin tuyển dụng',
-          jobLocation: job?.location || '',
-          jobType: mapJobType(job?.job_type),
-          jobLevel: mapLevel(job?.level),
-          appliedTimeLabel: formatEmployerRelativeTime(applicant.appliedAt),
-        }
-      })
-    }),
-  )
-
-  const allApplications = results
-    .flat()
-    .filter((item) => {
-      if (!normalizedKeyword) return true
-      return `${item.name} ${item.email} ${item.phone} ${item.jobTitle}`.toLowerCase().includes(normalizedKeyword)
-    })
-    .sort((a, b) => new Date(b.appliedAt || b.updatedAt || 0).getTime() - new Date(a.appliedAt || a.updatedAt || 0).getTime())
-
-  const total = allApplications.length
-  const start = (page - 1) * limit
-
+export async function loadEmployerReceivedApplications({ status, jobId, keyword = '', page = 1, limit = 10 } = {}) {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit) })
+  if (status) params.set('status', status)
+  if (jobId) params.set('job_id', jobId)
+  if (keyword.trim()) params.set('keyword', keyword.trim())
+  const { data } = await requestJson(`/company/applications?${params}`, { auth: true, noCache: true })
   return {
-    applications: allApplications.slice(start, start + limit),
-    stats: {
-      total,
-      submitted: allApplications.filter((item) => item.status === 'submitted').length,
-      reviewing: allApplications.filter((item) => item.status === 'reviewing').length,
-      interviewing: allApplications.filter((item) => item.status === 'interviewing').length,
-      hired: allApplications.filter((item) => item.status === 'hired').length,
-    },
-    pagination: {
-      page,
-      limit,
-      total,
-      total_pages: Math.max(1, Math.ceil(total / limit)),
-    },
+    ...data,
+    applications: data.applications.map((application) => {
+      const applicant = normalizeEmployerApplicant(application)
+      return {
+        ...applicant,
+        jobId: normalizeObjectId(application.job?._id),
+        jobTitle: application.job?.title || 'Tin tuyển dụng',
+        jobLocation: application.job?.location || '',
+        jobType: mapJobType(application.job?.job_type),
+        jobLevel: mapLevel(application.job?.level),
+        appliedTimeLabel: formatEmployerRelativeTime(applicant.appliedAt),
+      }
+    }),
   }
+}
+
+export async function reviewEmployerApplications(ids) {
+  const payload = await requestJson('/company/applications/review', {
+    method: 'PATCH',
+    auth: true,
+    body: JSON.stringify({ application_ids: ids }),
+  })
+  clearJsonCacheByPath('/company/jobs/')
+  clearJsonCacheByPath('/company/applications/')
+  clearEmployerOverviewCache()
+  return payload.data
 }
 
 export async function loadEmployerApplicationDetail(applicationId) {
@@ -1319,6 +1321,19 @@ export async function updateEmployerApplicationStatus(applicationId, status) {
   clearEmployerOverviewCache()
 
   return payload?.data || null
+}
+
+export async function getOwnCompany() {
+  const response = await requestJson('/company/me', { auth: true, noCache: true })
+  return response.data
+}
+
+export async function updateOwnCompany(changes) {
+  const response = await requestJson('/company', { method: 'PATCH', auth: true, body: JSON.stringify(changes) })
+  clearEmployerOverviewCache()
+  clearJsonCacheByPath('/company/me')
+  clearJsonCacheByPath('/companies')
+  return response.data
 }
 
 export async function createCompanyProfile(payload) {
@@ -1403,31 +1418,47 @@ export async function toggleFavoriteJob(jobId, shouldFavorite) {
   return true
 }
 
-export async function loadUserUploadedCvs({ redirectOnUnauthorized = true, throwOnError = false } = {}) {
-  try {
-    const payload = await requestJson('/user/resumes', { auth: true, redirectOnUnauthorized })
-    const items = Array.isArray(payload?.data) ? payload.data : []
-    return items.map((item) => {
-      const resumeId = normalizeObjectId(item._id || item.id || item.resume_id)
-      const fileSource = item.cv_url || ''
-      const extensionMatch = String(fileSource).match(/\.([a-z0-9]+)(?:[?#].*)?$/i)
-      const fileType = extensionMatch?.[1]?.toUpperCase() || 'CV'
+function normalizeUploadedResume(item = {}) {
+  const resumeId = normalizeObjectId(item._id || item.id || item.resume_id)
+  const fileSource = `${item.cv_url || ''} ${item.title || ''}`
+  const extensionMatch = fileSource.match(/\.(pdf|docx?)(?:[?#\s].*)?$/i)
 
-      return {
-        id: resumeId,
-        title: item.title || 'CV chưa đặt tên',
-        cvUrl: item.cv_url || '',
-        fileType,
-        isDefault: Boolean(item.is_default),
-        status: item.status || 'active',
-        createdAt: item.created_at || '',
-        updatedAt: item.updated_at || '',
-      }
-    })
+  return {
+    id: resumeId,
+    title: item.title || 'CV chưa đặt tên',
+    cvUrl: item.cv_url || '',
+    fileType: String(item.file_type || extensionMatch?.[1] || 'CV').toUpperCase(),
+    fileSizeBytes: Number.isFinite(item.file_size_bytes) ? item.file_size_bytes : null,
+    usedInApplications: Number(item.used_in_applications) || 0,
+    isDefault: Boolean(item.is_default),
+    status: item.status || 'active',
+    createdAt: item.created_at || '',
+    updatedAt: item.updated_at || '',
+  }
+}
+
+export async function loadUserResumeLibrary({ redirectOnUnauthorized = true, throwOnError = false } = {}) {
+  try {
+    const payload = await requestJson('/user/resumes', { auth: true, redirectOnUnauthorized, noCache: true })
+    const items = Array.isArray(payload?.data) ? payload.data : []
+    const totalSizeBytes = Number(payload?.meta?.total_size_bytes)
+    const fileSizeKnownCount = Number(payload?.meta?.file_size_known_count)
+
+    return {
+      resumes: items.map(normalizeUploadedResume),
+      maxCount: Number(payload?.meta?.max_count) || 5,
+      totalSizeBytes: Number.isFinite(totalSizeBytes) ? totalSizeBytes : null,
+      fileSizeKnownCount: Number.isFinite(fileSizeKnownCount) ? fileSizeKnownCount : null,
+    }
   } catch (error) {
     if (throwOnError) throw error
-    return []
+    return { resumes: [], maxCount: 5, totalSizeBytes: null, fileSizeKnownCount: null }
   }
+}
+
+export async function loadUserUploadedCvs(options = {}) {
+  const library = await loadUserResumeLibrary(options)
+  return library.resumes
 }
 
 export async function loadUserResumeDetail(resumeId) {
@@ -1437,20 +1468,12 @@ export async function loadUserResumeDetail(resumeId) {
   }
 
   const payload = await requestJson(`/user/resumes/${normalizedResumeId}`, { auth: true })
-  const item = payload?.data || {}
-  const fileSource = item.cv_url || ''
-  const extensionMatch = String(fileSource).match(/\.([a-z0-9]+)(?:[?#].*)?$/i)
+  return normalizeUploadedResume(payload?.data || {})
+}
 
-  return {
-    id: normalizeObjectId(item._id || item.id || item.resume_id) || normalizedResumeId,
-    title: item.title || 'CV chưa đặt tên',
-    cvUrl: item.cv_url || '',
-    fileType: extensionMatch?.[1]?.toUpperCase() || 'CV',
-    isDefault: Boolean(item.is_default),
-    status: item.status || 'active',
-    createdAt: item.created_at || '',
-    updatedAt: item.updated_at || '',
-  }
+export async function setUserDefaultResume(cvId) {
+  await requestJson(`/user/resumes/${cvId}/default`, { method: 'PATCH', auth: true })
+  return true
 }
 
 export async function deleteUserUploadedCv(cvId) {
@@ -1464,6 +1487,14 @@ export async function uploadUserResume({ title, file, isDefault = false, onProgr
   }
   if (!file) {
     throw new Error('Vui lòng chọn file CV.')
+  }
+
+  const fileType = file.name.split('.').pop()?.toUpperCase()
+  if (!['PDF', 'DOC', 'DOCX'].includes(fileType)) {
+    throw new Error('Chỉ hỗ trợ file PDF, DOC hoặc DOCX.')
+  }
+  if (!Number.isFinite(file.size) || file.size <= 0 || file.size > 64 * 1024 * 1024) {
+    throw new Error('File CV phải lớn hơn 0 byte và không vượt quá 64 MB.')
   }
 
   const token = getAccessToken()
@@ -1486,8 +1517,9 @@ export async function uploadUserResume({ title, file, isDefault = false, onProgr
   const uploadedFile = uploadedFiles?.[0]
   const cvUrl = uploadedFile?.url || uploadedFile?.serverData?.url
   const fileKey = uploadedFile?.key || uploadedFile?.serverData?.key
+  const fileSizeBytes = Number(uploadedFile?.serverData?.size || uploadedFile?.size || file.size)
 
-  if (!cvUrl || !fileKey) {
+  if (!cvUrl || !fileKey || !Number.isFinite(fileSizeBytes) || fileSizeBytes <= 0) {
     throw new Error('Upload CV thành công nhưng thiếu URL hoặc file key.')
   }
 
@@ -1498,6 +1530,8 @@ export async function uploadUserResume({ title, file, isDefault = false, onProgr
       title: title.trim(),
       cv_url: cvUrl,
       resume_file_key: fileKey,
+      file_type: fileType,
+      file_size_bytes: fileSizeBytes,
       is_default: Boolean(isDefault),
     }),
   })
@@ -1512,7 +1546,9 @@ export async function uploadUserResume({ title, file, isDefault = false, onProgr
     id: resumeId,
     title: item.title || title.trim(),
     cvUrl: item.cv_url || cvUrl,
-    fileType: file.name.split('.').pop()?.toUpperCase() || 'CV',
+    fileType,
+    fileSizeBytes,
+    usedInApplications: 0,
     isDefault: Boolean(item.is_default),
     status: item.status || 'active',
     createdAt: item.created_at || '',

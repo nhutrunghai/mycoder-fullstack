@@ -25,6 +25,7 @@ export const getProfileMeController = async (req: Request, res: Response) => {
   const user = await userService.findUser('_id', new ObjectId(req.decodeToken?.userId as string), projection)
   return res.status(StatusCodes.OK).json({ status: 'success', data: attachUserAvatarUrl(user) })
 }
+
 export const getProfileUserController = async (req: Request<GetUserRqType>, res: Response) => {
   const projection = { email: 0, password: 0, is_verified: 0, role: 0, updated_at: 0, phone: 0, avatar: 0 }
   const user = await userService.findUser('username', req.params.id, projection)

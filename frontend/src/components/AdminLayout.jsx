@@ -70,7 +70,7 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
       >
         <div className="admin-brand-block shrink-0 border-b border-white/10 px-3.5 py-3.5">
           <Link to="/admin/dashboard" className="admin-brand-link group flex items-center gap-3 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/[0.05]">
-            <MycoderBrand role="Admin operations" tone="dark" className="admin-brand" />
+            <MycoderBrand tone="dark" className="admin-brand" />
           </Link>
         </div>
 
@@ -146,7 +146,7 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
                 >
                   <span className="material-symbols-outlined text-[20px]">menu</span>
                 </button>
-                <span className="truncate text-[11px] font-extrabold uppercase tracking-[0.16em] text-slate-500">MYCODER Admin</span>
+                <span className="truncate text-[11px] font-extrabold uppercase tracking-[0.16em] text-slate-500">MYCODER</span>
               </div>
               <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
                 <span>Quản trị</span>

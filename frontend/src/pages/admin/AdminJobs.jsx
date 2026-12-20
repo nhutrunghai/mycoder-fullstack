@@ -1,16 +1,18 @@
 ﻿import { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout.jsx'
+import AdminTable from '../../components/admin/AdminTable.jsx'
 import AdminDrawer from '../../components/admin/AdminDrawer.jsx'
 import AdminConfirmDialog from '../../components/admin/AdminConfirmDialog.jsx'
 import Toast from '../../components/Toast.jsx'
 import {
   getAdminJobApplications,
   getAdminJobDetail,
+  moderateAdminJobsBatch,
   getAdminJobs,
   updateAdminJobModerationStatus,
 } from '../../api/adminService.js'
-import { compactId, formatDateVi as formatDate } from '../../utils/formatters.js'
+import { formatDateVi as formatDate } from '../../utils/formatters.js'
 import { toSafeImageUrl } from '../../utils/safeUrl.js'
 
 const jobStatusLabelMap = {
@@ -127,6 +129,7 @@ export default function AdminJobs() {
   const [moderationStatus, setModerationStatus] = useState('')
   const [stats, setStats] = useState({ total: 0, open: 0, paused: 0, blocked: 0 })
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, total_pages: 1 })
+  const [tableVersion, setTableVersion] = useState(0)
   const [loading, setLoading] = useState(true)
   const [detailLoading, setDetailLoading] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -181,7 +184,7 @@ export default function AdminJobs() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [keyword, status, moderationStatus, companyIdParam, categoryIdParam, pagination.page, pagination.limit])
+  }, [keyword, status, moderationStatus, companyIdParam, categoryIdParam, pagination.page, pagination.limit, tableVersion])
 
   useEffect(() => {
     setPagination((current) => ({ ...current, page: 1 }))
@@ -308,7 +311,7 @@ export default function AdminJobs() {
 
   const canGoPrev = Number(pagination.page) > 1
   const canGoNext = Number(pagination.page) < Number(pagination.total_pages || 1)
-﻿
+
   return (
     <AdminLayout
       title="Quản lý tin tuyển dụng"
@@ -345,6 +348,7 @@ export default function AdminJobs() {
             </span>
             <input
               value={keyword}
+              data-admin-search
               onChange={(event) => setKeyword(event.target.value)}
               placeholder={companyIdParam ? `Tìm trong các tin của ${location.state?.companyName || 'công ty này'}...` : 'Tìm theo tiêu đề tin, doanh nghiệp hoặc địa điểm...'}
               className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50/50 pl-9 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-600 transition"
@@ -429,7 +433,21 @@ export default function AdminJobs() {
       {/* Main Data Table */}
       <section className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <AdminTable tableId="jobs" records={jobs} disabled={loading} scopeKey={[pagination.page, keyword, status, moderationStatus, companyIdParam, categoryIdParam]} onBulkComplete={() => setTableVersion((version) => version + 1)}
+            onView={(row) => handleOpenDetail(row._id)}
+            runBatch={(rows, key, reason) => moderateAdminJobsBatch(rows.map((row) => row._id), key === 'block' ? 'blocked' : 'active', reason)}
+            exportFormats={['xlsx', 'csv', 'json']}
+            exportRows={(rows) => rows.map((row) => ({
+              id: row._id, title: row.title, company: row.company?.company_name || '',
+              categories: (row.category_names || []).join(', '),
+              job_type: row.job_type, level: row.level, status: row.status,
+              moderation_status: row.moderation_status, published_at: row.published_at,
+              expired_at: row.expired_at,
+            }))}
+            bulkActions={[
+              { key: 'restore', label: 'Gỡ chặn' },
+              { key: 'block', label: 'Chặn tin', danger: true, reasonRequired: true },
+            ]} className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-50/70 text-slate-500 font-semibold uppercase tracking-wider text-[11px]">
               <tr>
                 <th className="py-3 px-4">Tin tuyển dụng</th>
@@ -530,7 +548,7 @@ export default function AdminJobs() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </AdminTable>
           {!jobs.length ? (
             <div className="py-12 text-center text-xs font-medium text-slate-400">
               {loading ? 'Đang tải danh sách tin tuyển dụng...' : 'Không tìm thấy tin tuyển dụng nào.'}

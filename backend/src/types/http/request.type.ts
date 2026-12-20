@@ -60,5 +60,7 @@ export interface CreateResumeRqType {
   title: string
   cv_url: string
   resume_file_key: string
+  file_type: 'PDF' | 'DOC' | 'DOCX'
+  file_size_bytes: number
   is_default?: boolean
 }

@@ -281,6 +281,13 @@ export function normalizeDateRangeParams(params = {}) {
   return result
 }
 
+export async function moderateAdminJobsBatch(ids, moderation_status, blocked_reason) {
+  const result = await adminRequest('PATCH', '/admin/jobs/moderation-status/batch', {
+    data: { ids, moderation_status, ...(blocked_reason ? { blocked_reason } : {}) },
+  })
+  return result.results
+}
+
 export async function getAdminWalletTransactions(params = {}) {
   const normalizedParams = normalizeDateRangeParams(params)
   if (normalizedParams.user_id && !normalizedParams.userId) {

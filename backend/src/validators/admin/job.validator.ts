@@ -95,6 +95,17 @@ export const updateAdminJobModerationStatusValidator = z
       })
     }
   })
+export const moderateAdminJobsBatchValidator = z.object({
+  body: z.object({
+    ids: z.array(z.string().regex(/^[a-f\d]{24}$/i).transform((id) => id.toLowerCase())).min(1).max(15)
+      .refine((ids) => new Set(ids).size === ids.length, 'Danh sách có ID trùng.'),
+    moderation_status: z.enum(adminJobModerationStatusValues),
+    blocked_reason: z.string().trim().min(1).max(500).optional()
+  }).refine((body) => body.moderation_status !== JobModerationStatus.BLOCKED || Boolean(body.blocked_reason), {
+    message: 'Cần nhập lý do chặn tin.', path: ['blocked_reason']
+  })
+})
+
 export const getAdminJobApplicationsValidator = z.object({
   params: z.object({
     jobId: z

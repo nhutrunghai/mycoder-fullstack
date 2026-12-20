@@ -18,6 +18,9 @@ export interface ResumeType {
   title: string
   cv_url: string
   resume_file_key?: string
+  file_type?: string
+  file_size_bytes?: number
+  used_in_applications?: number
   is_default?: boolean
   status?: ResumeStatus
   indexing?: ResumeIndexing
@@ -31,6 +34,9 @@ export default class Resume {
   title: string
   cv_url: string
   resume_file_key?: string
+  file_type?: string
+  file_size_bytes?: number
+  used_in_applications: number
   is_default: boolean
   status: ResumeStatus
   indexing?: ResumeIndexing
@@ -45,6 +51,9 @@ export default class Resume {
     this.title = resume.title
     this.cv_url = resume.cv_url
     this.resume_file_key = resume.resume_file_key
+    this.file_type = resume.file_type
+    this.file_size_bytes = resume.file_size_bytes
+    this.used_in_applications = resume.used_in_applications || 0
     this.is_default = resume.is_default || false
     this.status = resume.status || ResumeStatus.ACTIVE
     this.indexing =

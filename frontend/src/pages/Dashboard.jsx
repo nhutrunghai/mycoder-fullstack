@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import DashboardSidebar from '../components/DashboardSidebar.jsx'
+import CandidateDashboardHeader from '../components/CandidateDashboardHeader.jsx'
+import useDashboardTheme from '../hooks/useDashboardTheme.js'
 import Toast from '../components/Toast.jsx'
 import UserAvatar from '../components/UserAvatar.jsx'
 import useCurrentUser from '../hooks/useCurrentUser.js'
@@ -11,7 +13,6 @@ import { loadCandidateDashboardSnapshot, loadFavoriteJobs, loadUserUploadedCvs }
 import { queryKeys } from '../lib/queryKeys.js'
 import { toSafeResourceUrl } from '../utils/safeUrl.js'
 
-const DASHBOARD_THEME_STORAGE_KEY = 'mycoder-dashboard-theme'
 const ACTIVITY_TABS = [
   { id: 'all', label: 'Tất cả hoạt động' },
   { id: 'pending', label: 'Đang chờ phản hồi' },
@@ -59,16 +60,7 @@ export default function Dashboard() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [toast, setToast] = useState(location.state?.toast ?? null)
   const [activeTab, setActiveTab] = useState('all')
-  const [searchQuery, setSearchQuery] = useState('')
-  const [darkMode, setDarkMode] = useState(() => {
-    if (typeof window === 'undefined') return false
-
-    try {
-      return window.localStorage.getItem(DASHBOARD_THEME_STORAGE_KEY) === 'dark'
-    } catch {
-      return false
-    }
-  })
+  const [darkMode, setDarkMode] = useDashboardTheme()
 
   const candidateDashboardQuery = useQuery({
     queryKey: queryKeys.dashboard.candidate,
@@ -138,14 +130,6 @@ export default function Dashboard() {
     })
   }, [location.pathname, location.state, navigate])
 
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(DASHBOARD_THEME_STORAGE_KEY, darkMode ? 'dark' : 'light')
-    } catch {
-      // Ignore storage failures and keep the theme usable for the current session.
-    }
-  }, [darkMode])
-
   return (
     <div className={`candidate-dashboard-shell${sidebarCollapsed ? ' candidate-dashboard-shell--sidebar-collapsed' : ''}${darkMode ? ' candidate-dashboard-shell--dark' : ''}`}>
       <Toast toast={toast} onClose={() => setToast(null)} />
@@ -156,72 +140,15 @@ export default function Dashboard() {
       />
 
       <main className="candidate-dashboard-main">
-        <header className="candidate-dashboard-header">
-          <div className="candidate-dashboard-header__leading">
+        <CandidateDashboardHeader darkMode={darkMode} onToggleTheme={() => setDarkMode((current) => !current)} leading={
+          <>
             <UserAvatar src={profile?.avatar} name={displayName} className="candidate-dashboard-greeting__avatar" textClassName="text-xs" />
             <div className="candidate-dashboard-greeting">
               <p>Chào {displayName}</p>
               <span>Hồ sơ của bạn đã hoàn thành {profileCompletion ?? '—'}% · Sẵn sàng đón nhận cơ hội IT mới</span>
             </div>
-          </div>
-
-          <div className="candidate-dashboard-header__actions">
-            <form
-              className="candidate-dashboard-search"
-              role="search"
-              onSubmit={(event) => {
-                event.preventDefault()
-                const query = searchQuery.trim()
-                navigate(`/search-jobs${query ? `?q=${encodeURIComponent(query)}` : ''}`)
-              }}
-            >
-              <span className="material-symbols-outlined" aria-hidden="true">search</span>
-              <input
-                aria-label="Tìm vị trí, kỹ năng hoặc công nghệ"
-                placeholder="Nhập vị trí, kỹ năng, công nghệ muốn tìm..."
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-              />
-            </form>
-            <Link
-              to="/wallet/top-up"
-              className="candidate-dashboard-header__wallet"
-              aria-label={`Số dư ví: ${walletBalanceLabel}`}
-              title="Mở ví và nạp tiền"
-            >
-              <span className="material-symbols-outlined" aria-hidden="true">account_balance_wallet</span>
-              <span className="candidate-dashboard-header__wallet-copy">
-                <span className="candidate-dashboard-header__wallet-label">Ví</span>
-                <strong>{walletBalanceLabel}</strong>
-              </span>
-            </Link>
-            <button
-              type="button"
-              className="candidate-dashboard-header__icon-button candidate-dashboard-header__theme-toggle"
-              onClick={() => setDarkMode((current) => !current)}
-              aria-label={darkMode ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
-              aria-pressed={darkMode}
-              title={darkMode ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
-            >
-              <span className="material-symbols-outlined" aria-hidden="true">
-                {darkMode ? 'light_mode' : 'dark_mode'}
-              </span>
-            </button>
-            <button
-              type="button"
-              className="candidate-dashboard-header__icon-button"
-              aria-label="Mở thông báo"
-              onClick={() => navigate('/notifications')}
-            >
-              <span className="material-symbols-outlined" aria-hidden="true">notifications_none</span>
-            </button>
-            <div className="candidate-dashboard-header__divider" aria-hidden="true" />
-            <Link to="/user/profile" className="candidate-dashboard-header__profile">
-              <UserAvatar src={profile?.avatar} name={displayName} className="h-8 w-8" textClassName="text-[10px]" />
-              <span className="candidate-dashboard-header__profile-name">{displayName}</span>
-            </Link>
-          </div>
-        </header>
+          </>
+        } />
 
         <div className="candidate-dashboard-content">
           <section className="candidate-dashboard-pipeline candidate-dashboard-panel" aria-labelledby="candidate-pipeline-title">

@@ -16,17 +16,24 @@ const addressSchema = z
   .max(100, { message: UserMessages.ADDRESS_MAX_LENGTH })
   .transform((val) => _.escape(val))
 
-const websiteSchema = z
-  .string({ message: UserMessages.WEBSITE_NOT_STRING })
+const optionalHttpUrl = (typeMessage: string, invalidMessage: string) => z
+  .string({ message: typeMessage })
   .trim()
-  .url({ message: UserMessages.WEBSITE_INVALID })
+  .max(2048, { message: invalidMessage })
+  .refine((value) => {
+    if (!value) return true
+    if (!/^https?:\/\//i.test(value)) return false
+    try {
+      const url = new URL(value)
+      return Boolean(url.hostname) && !url.username && !url.password
+    } catch {
+      return false
+    }
+  }, { message: invalidMessage })
   .optional()
 
-const logoSchema = z
-  .string({ message: UserMessages.LOGO_NOT_STRING })
-  .trim()
-  .url({ message: UserMessages.LOGO_INVALID })
-  .optional()
+const websiteSchema = optionalHttpUrl(UserMessages.WEBSITE_NOT_STRING, UserMessages.WEBSITE_INVALID)
+const logoSchema = optionalHttpUrl(UserMessages.LOGO_NOT_STRING, UserMessages.LOGO_INVALID)
 
 const descriptionSchema = z
   .string({ message: UserMessages.BIO_NOT_STRING })
@@ -47,7 +54,7 @@ export const createCompanyValidator = z.object({
 
 export const updateCompanyValidator = z.object({
   body: z
-    .object({
+    .strictObject({
       company_name: companyNameSchema.optional(),
       logo: logoSchema,
       website: websiteSchema,

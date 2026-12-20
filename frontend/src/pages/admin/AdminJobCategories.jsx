@@ -6,6 +6,7 @@ import {
   updateAdminJobCategoryStatus,
 } from '../../api/adminService.js'
 import AdminLayout from '../../components/AdminLayout.jsx'
+import AdminTable from '../../components/admin/AdminTable.jsx'
 import AdminModal from '../../components/admin/AdminModal.jsx'
 import AdminConfirmDialog from '../../components/admin/AdminConfirmDialog.jsx'
 import Toast from '../../components/Toast.jsx'
@@ -272,6 +273,7 @@ export default function AdminJobCategories() {
 
   const handleSubmit = async (event) => {
     event.preventDefault()
+    if (saving) return
     if (!form.name.trim()) {
       setToast({ type: 'error', message: 'Tên danh mục không được để trống.' })
       return
@@ -390,6 +392,7 @@ export default function AdminJobCategories() {
               </span>
               <input
                 value={keyword}
+                data-admin-search
                 onChange={(event) => setKeyword(event.target.value)}
                 placeholder="Tìm theo tên danh mục hoặc slug..."
                 className="h-9 w-full rounded-md border border-slate-200 bg-slate-50/50 pl-9 pr-8 text-xs text-slate-800 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-teal-100 transition"
@@ -463,7 +466,14 @@ export default function AdminJobCategories() {
       {/* Category Tree Table */}
       <section className="overflow-hidden rounded-lg border border-slate-200/90 bg-white shadow-2xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <AdminTable tableId="job-categories" records={rows} disabled={loading} scopeKey={[keyword, statusFilter]} onBulkComplete={loadCategories}
+            onEdit={handleEdit}
+            onCreate={() => handleOpenCreate()}
+            formId="admin-category-form"
+            bulkActions={[
+              { key: 'enable', label: 'Bật danh mục', run: (row) => updateAdminJobCategoryStatus(row._id, true) },
+              { key: 'disable', label: 'Tắt danh mục', description: 'Tắt danh mục cha có thể ảnh hưởng đến khả năng hiển thị danh mục con.', run: (row) => updateAdminJobCategoryStatus(row._id, false) },
+            ]} className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-50/70 text-slate-500 font-semibold uppercase tracking-wider text-[11px]">
               <tr>
                 <th className="py-2.5 px-4">Tên danh mục</th>
@@ -632,14 +642,14 @@ export default function AdminJobCategories() {
                 </tr>
               ) : null}
             </tbody>
-          </table>
+          </AdminTable>
         </div>
       </section>
 
       {/* Center Modal: Create & Edit Category */}
       <AdminModal
         open={modalOpen}
-        onClose={handleCloseModal}
+        onClose={() => { if (!saving) handleCloseModal() }}
         title={editingId ? 'Chỉnh sửa danh mục việc làm' : 'Tạo danh mục việc làm mới'}
         subtitle={
           editingCategory

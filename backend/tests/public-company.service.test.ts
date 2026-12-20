@@ -51,7 +51,7 @@ describe('public company profile', () => {
     mockAggregateToArray.mockResolvedValue([])
   })
 
-  it('ranks verified companies by all currently public jobs before taking the top six', async () => {
+  it('ranks every verified company with currently public jobs', async () => {
     await publicCompanyService.getShowcase()
     const pipeline = mockAggregate.mock.calls[0][0]
     expect(pipeline[0].$match).toMatchObject({
@@ -65,9 +65,8 @@ describe('public company profile', () => {
     expect(pipeline[1].$group.category_ids).toEqual({ $addToSet: '$category_ids' })
     expect(pipeline[2].$lookup.pipeline[0]).toEqual({ $match: { verified: true } })
     expect(pipeline[4]).toEqual({ $sort: { total_jobs: -1, _id: 1 } })
-    expect(pipeline[5]).toEqual({ $limit: 6 })
-    expect(pipeline[6].$lookup.pipeline[0]).toEqual({ $match: pipeline[0].$match })
-    expect(pipeline[6].$lookup.pipeline[2]).toEqual({ $limit: 4 })
+    expect(pipeline[5].$lookup.pipeline[0]).toEqual({ $match: pipeline[0].$match })
+    expect(pipeline[5].$lookup.pipeline[2]).toEqual({ $limit: 4 })
     expect(pipeline.at(-1).$project.category_ids).toBe(1)
   })
 

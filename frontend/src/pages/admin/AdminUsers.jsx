@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams, useLocation } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout.jsx'
+import AdminTable from '../../components/admin/AdminTable.jsx'
 import AdminDrawer from '../../components/admin/AdminDrawer.jsx'
 import AdminConfirmDialog from '../../components/admin/AdminConfirmDialog.jsx'
 import Toast from '../../components/Toast.jsx'
@@ -110,6 +111,7 @@ export default function AdminUsers() {
   const [role, setRole] = useState('')
   const [status, setStatus] = useState('')
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, total_pages: 1 })
+  const [tableVersion, setTableVersion] = useState(0)
   const [loading, setLoading] = useState(true)
   const [detailLoading, setDetailLoading] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -201,7 +203,7 @@ export default function AdminUsers() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [keyword, role, status, urlUserId, pagination.page, pagination.limit])
+  }, [keyword, role, status, urlUserId, pagination.page, pagination.limit, tableVersion])
 
   useEffect(() => {
     setPagination((current) => ({ ...current, page: 1 }))
@@ -416,6 +418,7 @@ export default function AdminUsers() {
             </span>
             <input
               value={keyword}
+              data-admin-search
               onChange={(event) => setKeyword(event.target.value)}
               placeholder={urlUserId ? `Tìm trong tài khoản ${filterUser?.fullName || filterUser?.email || ''}...` : 'Tìm theo tên, email hoặc username...'}
               className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50/50 pl-9 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-600 transition"
@@ -497,23 +500,27 @@ export default function AdminUsers() {
 
       {/* Users Table */}
       <section className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
-        <div className="hidden grid-cols-[minmax(0,1.4fr)_140px_130px_130px_90px] bg-slate-50/80 px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200 lg:grid">
-          <span>Người dùng</span>
-          <span>Vai trò</span>
-          <span>Trạng thái</span>
-          <span>Cập nhật</span>
-          <span className="text-right">Thao tác</span>
-        </div>
-
+        <AdminTable tableId="users" records={users} disabled={loading || !currentAdmin?._id} scopeKey={[pagination.page, keyword, role, status, urlUserId]} onBulkComplete={() => setTableVersion((version) => version + 1)}
+          onView={(row) => handleOpenDetail(row._id)}
+          bulkActions={[1, 0].map((next) => ({
+            key: String(next), label: next ? 'Khóa tài khoản' : 'Mở khóa', danger: Boolean(next),
+            run: (user) => {
+              if (!currentAdmin?._id || String(currentAdmin._id) === String(user._id)) throw new Error('Không áp dụng cho tài khoản đang đăng nhập.')
+              if (Number(user.status) === 2) throw new Error('Tài khoản đã xóa.')
+              return updateAdminUserStatus(user._id, next)
+            },
+          }))} className="w-full text-left text-xs">
+          <thead className="bg-slate-50 text-slate-500"><tr>{['Người dùng', 'Vai trò', 'Trạng thái', 'Cập nhật', 'Thao tác'].map((label) => <th key={label} className="px-4 py-3">{label}</th>)}</tr></thead>
+          <tbody className="divide-y divide-slate-100">
         {users.map((user) => {
           const isRowSelf = currentAdmin?._id && String(currentAdmin._id) === String(user._id)
 
           return (
-            <article
+            <tr
               key={user._id}
-              className="border-b border-slate-100 last:border-b-0 px-4 py-3 text-xs transition hover:bg-slate-50/70 lg:grid lg:grid-cols-[minmax(0,1.4fr)_140px_130px_130px_90px] lg:items-center lg:gap-3"
+              className="transition hover:bg-slate-50/70"
             >
-              <div className="flex min-w-0 items-center gap-3">
+              <td className="px-4 py-3"><div className="flex min-w-0 items-center gap-3">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-100 text-xs font-bold text-slate-700 ring-1 ring-slate-200">
                   {toSafeImageUrl(user.avatar) ? (
                     <img src={toSafeImageUrl(user.avatar)} alt="" className="h-full w-full object-cover" />
@@ -536,11 +543,11 @@ export default function AdminUsers() {
                 </div>
               </div>
 
-              <div className="mt-2.5 flex flex-wrap items-center gap-2 lg:mt-0 lg:contents">
+              </td><td className="px-4 py-3">
                 <span className={`w-fit rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${roleToneMap[user.role] || 'bg-slate-100 text-slate-700'}`}>
                   {roleLabelMap[user.role] ?? user.role}
                 </span>
-                <span className={`inline-flex w-fit items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${statusToneMap[user.status] || statusToneMap[2]}`}>
+                </td><td className="px-4 py-3"><span className={`inline-flex w-fit items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${statusToneMap[user.status] || statusToneMap[2]}`}>
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
                       user.status === 0
@@ -552,10 +559,9 @@ export default function AdminUsers() {
                   />
                   <span>{statusLabelMap[user.status] ?? user.status}</span>
                 </span>
-                <p className="text-[11px] text-slate-500 font-medium lg:text-xs">{formatDate(user.updated_at)}</p>
-              </div>
+              </td><td className="px-4 py-3 text-slate-500">{formatDate(user.updated_at)}</td>
 
-              <div className="mt-3 lg:mt-0 text-right">
+              <td className="px-4 py-3">
                 <button
                   type="button"
                   onClick={() => handleOpenDetail(user._id)}
@@ -563,11 +569,13 @@ export default function AdminUsers() {
                 >
                   Chi tiết
                 </button>
-              </div>
-            </article>
+              </td>
+            </tr>
           )
         })}
 
+          </tbody>
+        </AdminTable>
         {!users.length && (
           <div className="px-4 py-12 text-center text-xs font-medium text-slate-400">
             {loading ? 'Đang tải danh sách người dùng...' : 'Không tìm thấy người dùng phù hợp.'}

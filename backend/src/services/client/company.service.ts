@@ -18,15 +18,17 @@ class CompanyService {
     return databaseService.companies.insertOne(data)
   }
 
-  async updateCompany(companyId: ObjectId, data: Partial<Company>) {
-    return databaseService.companies.updateOne(
-      { _id: companyId },
+  async updateCompany(company: Company, data: Partial<Pick<Company, 'company_name' | 'logo' | 'website' | 'address' | 'description'>>) {
+    return databaseService.companies.findOneAndUpdate(
+      { _id: company._id, user_id: company.user_id },
       {
         $set: {
           ...data,
           updated_at: new Date()
-        }
-      }
+        },
+        ...(data.logo !== undefined && data.logo !== company.logo ? { $unset: { logo_file_key: '' } } : {})
+      },
+      { returnDocument: 'after' }
     )
   }
 

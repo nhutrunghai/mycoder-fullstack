@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import DashboardSidebar from './DashboardSidebar.jsx'
+import CandidateDashboardHeader from './CandidateDashboardHeader.jsx'
+import useDashboardTheme from '../hooks/useDashboardTheme.js'
 import { formatDateTimeVi as formatDateTime } from '../utils/formatters.js'
 import Toast from './Toast.jsx'
 import {
@@ -38,6 +40,8 @@ function normalizeContent(content) {
 }
 
 export default function NotificationCenter({ title, activeKey }) {
+  const isCandidate = activeKey === 'notifications'
+  const [darkMode, setDarkMode] = useDashboardTheme(isCandidate)
   const [activeTab, setActiveTab] = useState('all')
   const [items, setItems] = useState([])
   const [pagination, setPagination] = useState({ page: 1, limit: 12, total: 0, total_pages: 1 })
@@ -152,19 +156,14 @@ export default function NotificationCenter({ title, activeKey }) {
     }
   }
 
-  const canGoPrev = Number(pagination.page) > 1
-  const canGoNext = Number(pagination.page) < Number(pagination.total_pages || 1)
-
-  return (
-    <div className="bg-[#f7f9fc] text-on-surface">
+  const content = (
+    <>
       <Toast toast={toast} onClose={() => setToast(null)} />
-      <DashboardSidebar activeKey={activeKey} />
-      <main className="min-h-screen p-5 lg:ml-64">
-        <header className="mb-4 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h1 className="text-[21px] font-semibold leading-tight text-slate-900">{title}</h1>
+        <div className="candidate-dashboard-main--wallet">
+        <div className={isCandidate ? 'mb-3 flex justify-end' : 'candidate-dashboard-section-header candidate-dashboard-section-header--panel mb-4 flex-col sm:flex-row sm:items-start sm:justify-between'}>
+          {!isCandidate && <div>
             <p className="mt-1 text-[13px] text-slate-500">{unreadCount} thông báo chưa đọc</p>
-          </div>
+          </div>}
           <button
             type="button"
             onClick={handleMarkAll}
@@ -173,9 +172,9 @@ export default function NotificationCenter({ title, activeKey }) {
           >
             {markingAll ? 'Đang xử lý...' : 'Đánh dấu đọc tất cả'}
           </button>
-        </header>
+        </div>
 
-        <section className="mb-3 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <section className="candidate-dashboard-section-panel mb-3 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-2">
             {tabItems.map((tab) => {
               const isActive = activeTab === tab.key
@@ -244,6 +243,16 @@ export default function NotificationCenter({ title, activeKey }) {
             )}
           </div>
         </section>
+        </div>
+    </>
+  )
+  if (!isCandidate) return content
+  return (
+    <div className={`candidate-dashboard-shell candidate-dashboard-page${darkMode ? ' candidate-dashboard-shell--dark' : ''}`}>
+      <DashboardSidebar activeKey={activeKey} />
+      <main className="candidate-dashboard-main">
+        <CandidateDashboardHeader title={title} subtitle={`${unreadCount} thông báo chưa đọc`} darkMode={darkMode} onToggleTheme={() => setDarkMode((current) => !current)} />
+        {content}
       </main>
     </div>
   )

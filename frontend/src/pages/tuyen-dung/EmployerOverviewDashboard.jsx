@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import DashboardSidebar from '../../components/DashboardSidebar.jsx'
-import EmployerTopBar from '../../components/EmployerTopBar.jsx'
 import Toast from '../../components/Toast.jsx'
 import { loadEmployerDashboardOverview } from '../../data/apiClient.js'
 import { toSafeImageUrl } from '../../utils/safeUrl.js'
@@ -154,12 +152,12 @@ export default function EmployerOverviewDashboard() {
   }, [company?.logo])
 
   return (
-    <div className="min-h-screen bg-[#f6f8fb] text-on-surface">
+    <div className="employer-dashboard-page">
       <Toast toast={toast} onClose={() => setToast(null)} />
-      <DashboardSidebar activeKey="employer-dashboard" />
 
-      <main className="min-h-screen bg-[#F9FAFB] lg:ml-64">
-        <EmployerTopBar />
+
+      <div>
+
         <div className="px-4 py-5 lg:px-6 lg:py-7">
         <header className="mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-center gap-4">
@@ -177,7 +175,7 @@ export default function EmployerOverviewDashboard() {
             )}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-[30px] font-extrabold leading-tight tracking-tight text-slate-900">Dashboard nhà tuyển dụng</h1>
+                <h2 className="text-xl font-semibold leading-tight text-slate-900"><Link className="hover:underline" to="/employer/company">{companyName}</Link></h2>
                 {company?.verified && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">
                     <span className="material-symbols-outlined text-[15px]">verified</span>
@@ -185,7 +183,7 @@ export default function EmployerOverviewDashboard() {
                   </span>
                 )}
               </div>
-              <p className="mt-1 truncate text-sm font-medium text-slate-500">{companyName} · {companyMeta}</p>
+              <p className="mt-1 truncate text-sm font-medium text-slate-500">{companyMeta}</p>
             </div>
           </div>
 
@@ -320,7 +318,7 @@ export default function EmployerOverviewDashboard() {
         </section>
         </>}
         </div>
-      </main>
+      </div>
     </div>
   )
 }

@@ -6,6 +6,7 @@ import jobIndexService from '~/services/chat/indexing/job-index.service.js'
 import { buildUploadThingFileUrl } from '~/utils/avatar.util.js'
 
 type AdminJobListItem = {
+  category_names?: string[]
   _id: ObjectId
   title: string
   location: string

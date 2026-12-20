@@ -1,4 +1,5 @@
-import { ObjectId } from 'mongodb'
+import { Document, ObjectId } from 'mongodb'
+import escapeRegExp from 'lodash/escapeRegExp'
 import { JobApplicationStatus } from '~/constants/enums'
 import databaseService from '~/configs/database.config'
 import Company from '~/models/schema/client/companies.schema'
@@ -103,13 +104,17 @@ class JobApplicationService {
 
   async updateCompanyApplicationStatus({
     applicationId,
+    companyId,
+    previousStatus,
     status
   }: {
     applicationId: ObjectId
+    companyId: ObjectId
+    previousStatus: JobApplicationStatus
     status: JobApplicationStatus
   }) {
     return databaseService.jobApplications.findOneAndUpdate(
-      { _id: applicationId },
+      { _id: applicationId, company_id: companyId, status: previousStatus },
       {
         $set: {
           status,
@@ -122,13 +127,41 @@ class JobApplicationService {
     )
   }
 
+  async listCompanyApplications(companyId: ObjectId, page: number, limit: number, keyword: string, status?: JobApplicationStatus, jobId?: string) {
+    const jobs = await databaseService.jobs.find({ company_id: companyId }, { projection: { title: 1 } }).sort({ title: 1 }).toArray()
+    const pattern = new RegExp(escapeRegExp(keyword), 'i')
+    const [result] = await databaseService.jobApplications.aggregate([
+      { $match: { company_id: companyId, ...(jobId && { job_id: new ObjectId(jobId) }) } },
+      { $lookup: { from: databaseService.jobs.collectionName, localField: 'job_id', foreignField: '_id', as: 'job', pipeline: [{ $project: { title: 1, level: 1, location: 1, job_type: 1 } }] } },
+      { $unwind: '$job' },
+      { $lookup: { from: databaseService.users.collectionName, localField: 'candidate_id', foreignField: '_id', as: 'account', pipeline: [{ $project: { email: 1 } }] } },
+      { $set: { 'resume_snapshot.email': { $ifNull: ['$resume_snapshot.email', { $first: '$account.email' }] } } },
+      ...(keyword ? [{ $match: { $or: ['job.title', 'resume_snapshot.full_name', 'resume_snapshot.phone', 'resume_snapshot.email'].map(field => ({ [field]: pattern })) } }] : []),
+      { $facet: {
+        counts: [{ $group: { _id: '$status', count: { $sum: 1 } } }],
+        applications: [
+          ...(status ? [{ $match: { status } }] : []),
+          { $sort: { applied_at: -1, _id: -1 } }, { $skip: (page - 1) * limit }, { $limit: limit },
+          { $project: { job: 1, candidate_id: 1, status: 1, applied_at: 1, updated_at: 1, 'resume_snapshot.email': 1, 'resume_snapshot.phone': 1, 'resume_snapshot.full_name': 1, 'resume_snapshot.cv_url': 1 } }
+        ]
+      } }
+    ]).toArray()
+    const stats: Record<string, number> = { total: 0 }
+    for (const row of result.counts) { stats[row._id] = row.count; stats.total += row.count }
+    const total = status ? stats[status] || 0 : stats.total
+    return { jobs, applications: result.applications, stats, pagination: { page, limit, total, total_pages: Math.ceil(total / limit) } }
+  }
+
   async getMyAppliedJobs({
     candidateId,
     status,
     page,
-    limit
+    limit, keyword = '', days, salary
   }: {
     candidateId: ObjectId
+    keyword?: string
+    days?: number
+    salary?: string
     status?: JobApplicationStatus
     page: number
     limit: number
@@ -144,9 +177,21 @@ class JobApplicationService {
       query.status = status
     }
 
-    const [applications, total] = await Promise.all([
-      databaseService.jobApplications
-        .aggregate<AppliedJobListItem>([
+    const filters: Document[] = []
+    if (keyword) {
+      const pattern = new RegExp(escapeRegExp(keyword), 'i')
+      filters.push({ $match: { $or: ['job.title', 'company.company_name', 'job.location', 'job.skills', 'job.level', 'job.job_type'].map(field => ({ [field]: pattern })) } })
+    }
+    if (days) filters.push({ $match: { applied_at: { $gte: new Date(Date.now() - days * 86400000) } } })
+    if (salary === 'negotiable') filters.push({ $match: { $or: [{ 'job.salary.is_negotiable': true }, { 'job.salary.min': null, 'job.salary.max': null }] } })
+    else if (salary) {
+      const min = { $ifNull: ['$job.salary.min', 0] }
+      const max = { $ifNull: ['$job.salary.max', min] }
+      const condition = salary === 'under-20' ? { $and: [{ $gt: [max, 0] }, { $lt: [max, 20000000] }] }
+        : salary === 'above-40' ? { $gt: [min, 40000000] } : { $and: [{ $lte: [min, 40000000] }, { $gte: [max, 20000000] }] }
+      filters.push({ $match: { 'job.salary.currency': 'VND', 'job.salary.is_negotiable': { $ne: true }, $expr: condition } })
+    }
+    const [result] = await databaseService.jobApplications.aggregate([
           {
             $match: query
           },
@@ -172,9 +217,10 @@ class JobApplicationService {
           {
             $unwind: '$company'
           },
-          {
+          ...filters,
+          { $facet: { count: [{ $count: 'total' }], applications: [{
             $sort: {
-              applied_at: -1
+              applied_at: -1, _id: -1
             }
           },
           {
@@ -189,9 +235,13 @@ class JobApplicationService {
               status: 1,
               applied_at: 1,
               updated_at: 1,
+              'resume_snapshot.cv_url': 1,
               job: {
                 _id: '$job._id',
                 title: '$job.title',
+                level: '$job.level',
+                job_type: '$job.job_type',
+                description: '$job.description',
                 location: '$job.location',
                 salary: '$job.salary',
                 expired_at: '$job.expired_at',
@@ -203,14 +253,22 @@ class JobApplicationService {
                 logo: '$company.logo'
               }
             }
-          }
-        ])
-        .toArray(),
-      databaseService.jobApplications.countDocuments(query)
-    ])
+          }] } }
+        ]).toArray()
+    const counts = await databaseService.jobApplications.aggregate([
+      { $match: { candidate_id: candidateId } }, { $group: { _id: '$status', n: { $sum: 1 } } }
+    ]).toArray()
+    const stats = { total: 0, accepted: 0, interviews: 0, pending: 0 }
+    for (const row of counts) {
+      stats.total += row.n
+      if (row._id === 'hired') stats.accepted += row.n
+      if (row._id === 'interviewing') stats.interviews += row.n
+      if (['submitted', 'reviewing', 'shortlisted'].includes(row._id)) stats.pending += row.n
+    }
+    const total = result.count[0]?.total || 0
 
     return {
-      applications,
+      applications: result.applications as AppliedJobListItem[], stats,
       pagination: {
         page,
         limit,

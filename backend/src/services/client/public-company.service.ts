@@ -36,7 +36,6 @@ class PublicCompanyService {
       },
       { $unwind: '$company' },
       { $sort: { total_jobs: -1, _id: 1 } },
-      { $limit: 6 },
       {
         $lookup: {
           from: databaseService.jobs.collectionName,

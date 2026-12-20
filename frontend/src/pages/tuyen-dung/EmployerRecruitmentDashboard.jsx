@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Toast from '../../components/Toast.jsx'
-import DashboardSidebar from '../../components/DashboardSidebar.jsx'
-import EmployerTopBar from '../../components/EmployerTopBar.jsx'
 import RichTextContent from '../../components/RichTextContent.jsx'
 import RichTextEditor from '../../components/RichTextEditor.jsx'
 import { createCompanyJob, getCompanyJob, getJobCategories, updateCompanyJob } from '../../api/companyService.js'
@@ -301,6 +299,7 @@ export default function EmployerRecruitmentDashboard() {
   const navigate = useNavigate()
   const location = useLocation()
   const editJobId = location.state?.editJobId || ''
+  const copyJobId = !editJobId && location.state?.copyJobId
   const isEditing = Boolean(editJobId)
   const [categoryOptions, setCategoryOptions] = useState([])
   const [form, setForm] = useState(null)
@@ -336,10 +335,11 @@ export default function EmployerRecruitmentDashboard() {
       if (!active) return
       setCategoryOptions(Array.isArray(categoriesResponse) ? categoriesResponse : [])
 
-      if (editJobId) {
-        const response = await getCompanyJob(editJobId)
+      if (editJobId || copyJobId) {
+        const response = await getCompanyJob(editJobId || copyJobId)
         if (!active) return
-        setForm(mapJobToForm(response?.data || {}, STANDARD_POSTING_OPTION))
+        const nextForm = mapJobToForm(response?.data || {}, STANDARD_POSTING_OPTION)
+        setForm(copyJobId ? { ...nextForm, deadline: '' } : nextForm)
         return
       }
 
@@ -355,7 +355,7 @@ export default function EmployerRecruitmentDashboard() {
     return () => {
       active = false
     }
-  }, [editJobId])
+  }, [editJobId, copyJobId])
 
   const selectedJobType = useMemo(() => jobTypeOptions.find((item) => item.value === form?.jobType) || jobTypeOptions[0], [form])
   const selectedLevel = useMemo(() => levelOptions.find((item) => item.value === form?.level) || levelOptions[0], [form])
@@ -444,16 +444,16 @@ export default function EmployerRecruitmentDashboard() {
 
   if (!form) {
     return (
-      <div className="dashboard-copy-font min-h-screen bg-[#F9FAFB] text-slate-900">
-        <DashboardSidebar activeKey="post-job" />
-        <main className="min-h-screen bg-[#F9FAFB] lg:ml-64">
-          <EmployerTopBar />
+      <div className="employer-dashboard-page">
+
+        <div>
+
           <div className="px-4 py-5 lg:px-6 lg:py-7">
             <div className="rounded-lg border border-slate-200 bg-white px-5 py-4 text-sm font-semibold text-slate-500 shadow-sm">
               Đang tải dữ liệu...
             </div>
           </div>
-        </main>
+        </div>
       </div>
     )
   }
@@ -789,18 +789,18 @@ export default function EmployerRecruitmentDashboard() {
   )
 
   return (
-    <div className="dashboard-copy-font min-h-screen bg-[#F9FAFB] text-slate-900">
+    <div className="employer-dashboard-page">
       <Toast toast={toast} onClose={() => setToast(null)} />
-      <DashboardSidebar activeKey="post-job" />
 
-      <main className="min-h-screen bg-[#F9FAFB] lg:ml-64">
-        <EmployerTopBar />
+
+      <div>
+
         <div className="px-4 py-5 lg:px-6 lg:py-7">
         <section className="mb-4 flex flex-col gap-4 lg:mb-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="text-sm font-semibold text-blue-600">Quản lý tuyển dụng</p>
             <h1 className="mt-1 text-[28px] font-extrabold tracking-tight text-slate-950 sm:text-[32px] lg:text-[34px]">
-              {isEditing ? 'Chỉnh sửa tin tuyển dụng' : 'Đăng tin tuyển dụng'}
+              {isEditing ? 'Chỉnh sửa tin tuyển dụng' : copyJobId ? 'Tạo tin mới từ tin cũ' : 'Đăng tin tuyển dụng'}
             </h1>
             <p className="mt-2 text-sm text-slate-500">
               Bước {currentStep}/{defaultSteps.length}: {defaultSteps.find((step) => step.id === currentStep)?.label || 'Thông tin chung'}
@@ -942,7 +942,7 @@ export default function EmployerRecruitmentDashboard() {
           </div>
         </div>
         </div>
-      </main>
+      </div>
     </div>
   )
 }

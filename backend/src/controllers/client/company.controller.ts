@@ -6,6 +6,7 @@ import { ObjectId } from 'mongodb'
 import databaseService from '~/configs/database.config'
 import { UserRole } from '~/constants/enums'
 import UserMessages from '~/constants/messages/index'
+import { AppError } from '~/errors/app-error'
 import { CompanyLocals } from '~/types/http/response.type'
 import { UpdateCompanyLogoRqType } from '~/types/http/request.type'
 import Company from '~/models/schema/client/companies.schema'
@@ -34,31 +35,28 @@ export const createCompanyController = async (req: Request<ParamsDictionary, unk
   })
 }
 
-export const getCompanyMeController = async (req: Request, res: Response<unknown, CompanyLocals>) => {
-  const company = res.locals.company
+const companyProfileFields = [
+  '_id', 'company_name', 'logo', 'website', 'address', 'description', 'verified', 'created_at', 'updated_at'
+] as const
 
-  return res.status(StatusCodes.OK).json({
+export const getCompanyMeController = async (_req: Request, res: Response<unknown, CompanyLocals>) => {
+  return res.set('Cache-Control', 'no-store').json({
     status: 'success',
-    data: _.pick(company, [
-      'company_name',
-      'logo',
-      'website',
-      'address',
-      'description',
-      'verified',
-      'created_at',
-      'updated_at'
-    ])
+    data: _.pick(res.locals.company, companyProfileFields)
   })
 }
 
 export const updateCompanyController = async (req: Request, res: Response<unknown, CompanyLocals>) => {
   const company = res.locals.company as Company
-  await companyService.updateCompany(company._id as ObjectId, req.body)
+  const updated = await companyService.updateCompany(company, req.body)
+  if (!updated) {
+    throw new AppError({ statusCode: StatusCodes.NOT_FOUND, message: UserMessages.COMPANY_PROFILE_NOT_FOUND })
+  }
 
-  return res.status(StatusCodes.OK).json({
+  return res.set('Cache-Control', 'no-store').json({
     status: 'success',
-    message: UserMessages.COMPANY_PROFILE_UPDATED_SUCCESS
+    message: UserMessages.COMPANY_PROFILE_UPDATED_SUCCESS,
+    data: _.pick(updated, companyProfileFields)
   })
 }
 
