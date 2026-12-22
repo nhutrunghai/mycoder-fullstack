@@ -1,5 +1,6 @@
 import { createRouteHandler, createUploadthing, type FileRouter } from 'uploadthing/express'
-import { UploadThingError, UTApi } from 'uploadthing/server'
+import { UploadThingError, UTApi, UTFile } from 'uploadthing/server'
+import { AppError } from '~/errors/app-error'
 import env from '~/configs/env.config.js'
 import ErrorCode from '~/constants/error-code.js'
 import UserMessages from '~/constants/messages/index.js'
@@ -32,21 +33,6 @@ class UploadThingProvider {
 
     this.router = {
       userAvatar: f({
-        image: {
-          maxFileSize: MAX_AVATAR_FILE_SIZE,
-          maxFileCount: 1
-        }
-      })
-        .middleware(this.requireAuth)
-        .onUploadComplete(({ metadata, file }) => ({
-        userId: metadata.userId,
-        url: file.ufsUrl,
-        key: file.key,
-        name: file.name,
-        size: file.size
-      })),
-
-      companyAvatar: f({
         image: {
           maxFileSize: MAX_AVATAR_FILE_SIZE,
           maxFileCount: 1
@@ -138,6 +124,13 @@ class UploadThingProvider {
 
   async deleteFile(fileKey: string) {
     return this.utapi.deleteFiles(fileKey)
+  }
+
+  async uploadCompanyImage(bytes: Buffer, mime: string, extension: string) {
+    const file = new UTFile([new Uint8Array(bytes)], `company.${extension}`, { type: mime })
+    const result = await this.utapi.uploadFiles(file).catch(() => null)
+    if (!result?.data) throw new AppError({ statusCode: 502, message: 'Không tải được ảnh lên UploadThing. Vui lòng thử lại.' })
+    return { key: result.data.key, url: result.data.ufsUrl }
   }
 
   async deleteFiles(fileKeys: string[]) {

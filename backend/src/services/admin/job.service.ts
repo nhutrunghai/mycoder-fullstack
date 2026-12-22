@@ -6,6 +6,8 @@ import jobIndexService from '~/services/chat/indexing/job-index.service.js'
 import { buildUploadThingFileUrl } from '~/utils/avatar.util.js'
 
 type AdminJobListItem = {
+  view_count: number
+  applications_count: number
   category_names?: string[]
   _id: ObjectId
   title: string
@@ -39,6 +41,7 @@ class AdminJobService {
     status,
     moderationStatus,
     keyword,
+    sort,
     page,
     limit
   }: {
@@ -47,6 +50,7 @@ class AdminJobService {
     status?: JobStatus
     moderationStatus?: JobModerationStatus
     keyword?: string
+    sort?: string
     page: number
     limit: number
   }) {
@@ -111,6 +115,7 @@ class AdminJobService {
         $project: {
           _id: 1,
           title: 1,
+          view_count: { $ifNull: ['$view_count', 0] },
           location: 1,
           job_type: 1,
           level: 1,
@@ -130,9 +135,12 @@ class AdminJobService {
           category_names: '$categories.name'
         }
       },
-      { $sort: { updated_at: -1 } },
+      { $sort: sort === 'views' ? { view_count: -1, updated_at: -1, _id: -1 } : { updated_at: -1, _id: -1 } },
       { $skip: (page - 1) * limit },
-      { $limit: limit }
+      { $limit: limit },
+      { $lookup: { from: databaseService.jobApplications.collectionName, localField: '_id', foreignField: 'job_id',
+        pipeline: [{ $count: 'total' }], as: 'applicationCounts' } },
+      { $set: { applications_count: { $ifNull: [{ $first: '$applicationCounts.total' }, 0] } } }
     ]
 
     const [jobs, countResult, statsResult] = await Promise.all([

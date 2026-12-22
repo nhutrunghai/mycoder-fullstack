@@ -84,22 +84,24 @@ class JobsService {
     companyId,
     status,
     keyword,
+    level,
+    sort,
     page,
     limit
   }: {
     companyId: ObjectId
     status?: JobStatus
     keyword?: string
+    level?: JobLevel
+    sort?: string
     page: number
     limit: number
   }) {
     const query: {
       company_id: ObjectId
       status?: JobStatus
-      title?: {
-        $regex: string
-        $options: string
-      }
+      level?: JobLevel
+      $or?: { [key: string]: { $regex: string; $options: string } }[]
     } = {
       company_id: companyId
     }
@@ -108,25 +110,54 @@ class JobsService {
       query.status = status
     }
 
-    if (keyword) {
-      query.title = {
-        $regex: _.escapeRegExp(keyword),
-        $options: 'i'
-      }
-    }
+    if (level) query.level = level
+    if (keyword) query.$or = ['title', 'skills', 'location'].map((key) =>
+      ({ [key]: { $regex: _.escapeRegExp(keyword), $options: 'i' } })
+    )
 
-    const [jobs, total] = await Promise.all([
+    const now = new Date()
+    const activeJob = { company_id: companyId, status: JobStatus.OPEN, moderation_status: JobModerationStatus.ACTIVE,
+      published_at: { $type: 'date' as const }, expired_at: { $gt: now } }
+    const [pageJobs, total, groups, visibleCount, applicationsTotal, promotionRows] = await Promise.all([
       databaseService.jobs
         .find(query)
-        .sort({ updated_at: -1 })
+        .sort(sort === 'views' ? { view_count: -1, created_at: -1, _id: -1 }
+          : sort === 'newest' ? { created_at: -1, _id: -1 } : { updated_at: -1, _id: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .toArray(),
-      databaseService.jobs.countDocuments(query)
+      databaseService.jobs.countDocuments(query),
+      databaseService.jobs.aggregate<{ _id: JobStatus; count: number }>([
+        { $match: { company_id: companyId } }, { $group: { _id: '$status', count: { $sum: 1 } } }
+      ]).toArray(),
+      databaseService.jobs.countDocuments(activeJob),
+      databaseService.jobApplications.countDocuments({ company_id: companyId }),
+      databaseService.jobPromotions.aggregate<{ _id: ObjectId; promotion: { _id: ObjectId; type: JobPromotionType; ends_at: Date } }>([
+        { $match: { company_id: companyId, status: JobPromotionStatus.ACTIVE, starts_at: { $lte: now }, ends_at: { $gt: now } } },
+        { $sort: { ends_at: -1 } },
+        { $group: { _id: '$job_id', promotion: { $first: { _id: '$_id', type: '$type', ends_at: '$ends_at' } } } }
+      ]).toArray()
     ])
+    const [applicationGroups, promotedCount] = await Promise.all([
+      databaseService.jobApplications.aggregate<{ _id: ObjectId; count: number }>([
+        { $match: { company_id: companyId, job_id: { $in: pageJobs.map((job) => job._id) } } },
+        { $group: { _id: '$job_id', count: { $sum: 1 } } }
+      ]).toArray(),
+      databaseService.jobs.countDocuments({ ...activeJob, _id: { $in: promotionRows.map((row) => row._id) } })
+    ])
+    const applications = new Map(applicationGroups.map((row) => [String(row._id), row.count]))
+    const promotions = new Map(promotionRows.map((row) => [String(row._id), row.promotion]))
 
     return {
-      jobs,
+      jobs: pageJobs.map((job) => ({ ...job, applications_count: applications.get(String(job._id)) ?? 0,
+        promotion: promotions.get(String(job._id)) ?? null })),
+      stats: {
+        by_status: Object.fromEntries(groups.map((group) => [group._id, group.count])),
+        total: groups.reduce((sum, group) => sum + group.count, 0),
+        visible: visibleCount,
+        applications: applicationsTotal,
+        promoted: promotedCount
+      },
       pagination: {
         page,
         limit,

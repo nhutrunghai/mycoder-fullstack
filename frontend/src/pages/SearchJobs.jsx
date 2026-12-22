@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import JobPagination from '../components/JobPagination.jsx'
+import ListSizeControl from '../components/ListSizeControl.jsx'
+import useScrollList from '../hooks/useScrollList.js'
 import PublicJobListCard from '../components/PublicJobListCard.jsx'
 import useActiveHomePromotions from '../components/home/useActiveHomePromotions.js'
 import PublicHeader from '../components/layout/PublicHeader.jsx'
@@ -92,6 +94,7 @@ export default function SearchJobs() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [showAllCategories, setShowAllCategories] = useState(false)
   const [filtersExpanded, setFiltersExpanded] = useState(false)
+  const [size, setSize] = useState(10)
 
   const searchFilters = useMemo(() => ({
     q: String(searchParams.get('q') || '').trim(),
@@ -106,8 +109,8 @@ export default function SearchJobs() {
       ? searchParams.get('sort_by')
       : 'relevance',
     page: Number(searchParams.get('page') || 1),
-    limit: 10,
-  }), [searchParams])
+    limit: size === 'all' ? 20 : size,
+  }), [searchParams, size])
 
   const categoryOptions = useJobSearchCategories()
 
@@ -116,8 +119,10 @@ export default function SearchJobs() {
     queryFn: () => searchPublicJobs(searchFilters),
   })
 
-  const filteredJobs = searchResult?.jobs || []
   const pagination = searchResult?.pagination || null
+  const more = useScrollList({ enabled:size === 'all' && !isFetching && !searchQueryError, rows:searchResult?.jobs || [], pagination, scope:JSON.stringify(searchFilters),
+    loadPage:async next => (await searchPublicJobs({...searchFilters,page:next})).jobs })
+  const filteredJobs = more.rows
   const isSearching = isPending || isFetching
   const searchError = searchQueryError?.message || ''
   const page = Number(pagination?.page || searchParams.get('page') || 1)
@@ -314,7 +319,8 @@ export default function SearchJobs() {
             </div>
           )}
 
-          {!isSearching && !searchError && filteredJobs.length > 0 && (
+          <ListSizeControl value={size} sizes={[10,15,20]} unit="tin" more={more} onChange={v=>{setSize(v);updateSearchParams({})}} />
+          {size !== 'all' && !isSearching && !searchError && filteredJobs.length > 0 && (
             <JobPagination page={page} totalPages={totalPages} onPageChange={goToPage} isBusy={isSearching} label="Phân trang kết quả tìm kiếm" />
           )}
           </div>

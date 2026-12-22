@@ -8,7 +8,6 @@ import { UserRole } from '~/constants/enums'
 import UserMessages from '~/constants/messages/index'
 import { AppError } from '~/errors/app-error'
 import { CompanyLocals } from '~/types/http/response.type'
-import { UpdateCompanyLogoRqType } from '~/types/http/request.type'
 import Company from '~/models/schema/client/companies.schema'
 import companyService from '~/services/client/company.service'
 
@@ -29,15 +28,23 @@ export const createCompanyController = async (req: Request<ParamsDictionary, unk
     status: 'success',
     message: UserMessages.COMPANY_PROFILE_CREATED_SUCCESS,
     data: {
-      _id: result.insertedId,
-      ...companyPayload
+      ...companyPayload,
+      _id: result.insertedId
     }
   })
 }
 
 const companyProfileFields = [
+  'legal_name', 'industry', 'company_size', 'founded_year', 'tax_code', 'offices', 'representative',
+  'representative_title', 'contact_email', 'contact_phone', 'cover', 'gallery',
   '_id', 'company_name', 'logo', 'website', 'address', 'description', 'verified', 'created_at', 'updated_at'
 ] as const
+
+export const getCompanyOverviewController = async (_req: Request, res: Response<unknown, CompanyLocals>) => {
+  const company = res.locals.company as Company
+  const data = await companyService.getOverview(company._id!)
+  return res.set('Cache-Control', 'no-store').json({ status: 'success', data })
+}
 
 export const getCompanyMeController = async (_req: Request, res: Response<unknown, CompanyLocals>) => {
   return res.set('Cache-Control', 'no-store').json({
@@ -57,18 +64,6 @@ export const updateCompanyController = async (req: Request, res: Response<unknow
     status: 'success',
     message: UserMessages.COMPANY_PROFILE_UPDATED_SUCCESS,
     data: _.pick(updated, companyProfileFields)
-  })
-}
-
-export const updateCompanyLogoController = async (
-  req: Request<ParamsDictionary, unknown, UpdateCompanyLogoRqType>,
-  res: Response<unknown, CompanyLocals>
-) => {
-  await companyService.updateLogo(res.locals.company as Company, req.body)
-
-  return res.status(StatusCodes.OK).json({
-    status: 'success',
-    message: UserMessages.COMPANY_LOGO_UPDATED_SUCCESS
   })
 }
 

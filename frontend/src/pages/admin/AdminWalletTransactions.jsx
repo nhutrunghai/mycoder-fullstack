@@ -1,4 +1,6 @@
-﻿import { useEffect, useState } from 'react'
+import ListFooter from '../../components/ListFooter.jsx'
+import useScrollList from '../../hooks/useScrollList.js'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout.jsx'
 import AdminTable from '../../components/admin/AdminTable.jsx'
@@ -57,6 +59,8 @@ export default function AdminWalletTransactions() {
 
   const [transactions, setTransactions] = useState([])
   const [selectedTx, setSelectedTx] = useState(null)
+  const [listSize, setListSize] = useState(10)
+  const requestLimit = listSize === 'all' ? 25 : listSize
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, total_pages: 1 })
   const [dbStats, setDbStats] = useState({ totalCredit: 0, totalDebit: 0, totalCount: 0, userBalance: null })
   const [loading, setLoading] = useState(true)
@@ -117,7 +121,7 @@ export default function AdminWalletTransactions() {
     try {
       const data = await getAdminWalletTransactions({
         page: pagination.page,
-        limit: pagination.limit,
+        limit: requestLimit,
         keyword: keyword.trim() || undefined,
         type: type || undefined,
         status: status || undefined,
@@ -146,7 +150,7 @@ export default function AdminWalletTransactions() {
   // Load transactions whenever any filter or pagination page changes
   useEffect(() => {
     loadTransactions()
-  }, [pagination.page, keyword, type, status, direction, dateRange, userIdParam])
+  }, [pagination.page, requestLimit, keyword, type, status, direction, dateRange, userIdParam])
 
   // User search debounce for adjustment modal
   useEffect(() => {
@@ -235,8 +239,23 @@ export default function AdminWalletTransactions() {
     }
   }
 
-  const canGoPrev = Number(pagination.page) > 1
-  const canGoNext = Number(pagination.page) < Number(pagination.total_pages || 1)
+
+  const scrollList = useScrollList({ enabled: listSize === 'all' && !loading && pagination.page === 1 && pagination.limit === requestLimit,
+    rows: transactions, pagination, scope: JSON.stringify([keyword,type,status,direction,dateRange,userIdParam]),
+    loadPage: async nextPage => {
+      const data = await getAdminWalletTransactions({
+        page: nextPage,
+        limit: requestLimit,
+        keyword: keyword.trim() || undefined,
+        type: type || undefined,
+        status: status || undefined,
+        direction: direction || undefined,
+        dateRange: dateRange || undefined,
+        userId: userIdParam || undefined,
+      })
+      return data?.transactions || data?.data?.transactions || []
+    },
+  })
 
   return (
     <AdminLayout
@@ -402,7 +421,7 @@ export default function AdminWalletTransactions() {
       {/* Transactions Table */}
       <section className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
-          <AdminTable tableId="wallet-transactions" records={transactions} disabled={loading} scopeKey={[pagination.page, keyword, type, status, direction, dateRange, userIdParam]}
+          <AdminTable tableId="wallet-transactions" records={scrollList.rows} selectionScopeRows={listSize === 'all' ? transactions : undefined} disabled={loading} scopeKey={[pagination.page, keyword, type, status, direction, dateRange, userIdParam]}
             onView={handleOpenDetail}
             exportRows={(rows) => rows.map((row) => ({ code: row.code || row.transaction_code || row._id, type: row.type, amount: row.amount, direction: row.direction, status: row.status, created_at: row.created_at }))}
             className="w-full text-left text-xs">
@@ -418,7 +437,7 @@ export default function AdminWalletTransactions() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {transactions.map((tx) => {
+              {scrollList.rows.map((tx) => {
                 const user = tx.user || (typeof tx.user_id === 'object' ? tx.user_id : null) || {}
                 const isCredit = tx.direction === 'credit'
                 const displayName = user.fullName || user.username || (user.email ? user.email.split('@')[0] : 'Người dùng')
@@ -496,30 +515,8 @@ export default function AdminWalletTransactions() {
           ) : null}
         </div>
 
-        {/* Pagination Bar */}
-        <div className="flex flex-col gap-2 border-t border-slate-100 px-4 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between bg-slate-50/40">
-          <span>
-            Trang <strong className="text-slate-900 font-semibold">{pagination.page || 1}</strong> / {pagination.total_pages || 1} · Tổng <strong className="text-slate-900 font-semibold">{pagination.total || transactions.length}</strong> giao dịch
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={!canGoPrev}
-              onClick={() => setPagination((curr) => ({ ...curr, page: Number(curr.page || 1) - 1 }))}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 transition"
-            >
-              Trang trước
-            </button>
-            <button
-              type="button"
-              disabled={!canGoNext}
-              onClick={() => setPagination((curr) => ({ ...curr, page: Number(curr.page || 1) + 1 }))}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 transition"
-            >
-              Trang sau
-            </button>
-          </div>
-        </div>
+        <ListFooter value={listSize} sizes={[10, 20, 50]} unit="giao dịch" more={scrollList} count={scrollList.rows.length}
+          pagination={pagination} busy={loading} onPageChange={next => setPagination(current => ({ ...current, page: next }))} onSizeChange={size => { setListSize(size); setPagination(current => ({ ...current, page: 1 })) }} />
       </section>
 
       {/* Transaction Detail Modal (Center Modal) */}

@@ -34,6 +34,7 @@ interface JobTypeSchema {
 }
 
 export default class Job {
+  view_count?: number
   _id?: ObjectId
   company_id: ObjectId
   title: string
@@ -61,6 +62,7 @@ export default class Job {
     const date = new Date()
 
     this._id = job._id
+    this.view_count = 0
     this.company_id = job.company_id
     this.title = job.title
     this.description = job.description

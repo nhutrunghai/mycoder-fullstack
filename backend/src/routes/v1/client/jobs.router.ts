@@ -1,4 +1,6 @@
 import { Router } from 'express'
+import { recordJobView, setJobViewerCookie } from '~/controllers/client/job-view.controller'
+import { createRateLimiter } from '~/middlewares/common/rate-limit.middleware'
 import {
   applyJobController,
   getMyAppliedJobsController,
@@ -50,9 +52,12 @@ jobsRouter.get(
   loadPublicJobDetail,
   requirePublicJobDetail,
   optionalDecodeToken,
+  setJobViewerCookie,
   attachMyApplicationIfLoggedIn,
   getPublicJobDetailController
 )
+jobsRouter.post('/:jobId/views', validate(getCompanyJobDetailValidator), optionalDecodeToken,
+  createRateLimiter({ name: 'job-views', windowMinutes: 1, max: 90, keyScope: 'user' }), recordJobView)
 jobsRouter.post(
   '/:jobId/apply',
   isAuthorized,

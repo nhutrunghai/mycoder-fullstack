@@ -3,7 +3,7 @@ import { ParamsDictionary } from 'express-serve-static-core'
 import { StatusCodes } from 'http-status-codes'
 import { ObjectId } from 'mongodb'
 import sanitizeHtml from 'sanitize-html'
-import { JobModerationStatus, JobStatus } from '~/constants/enums'
+import { JobLevel, JobModerationStatus, JobStatus } from '~/constants/enums'
 import UserMessages from '~/constants/messages/index'
 import { CompanyLocals, JobLocals } from '~/types/http/response.type'
 import Job from '~/models/schema/client/jobs.schema'
@@ -76,6 +76,8 @@ export const getCompanyJobsController = async (req: Request, res: Response<unkno
 
   const result = await jobsService.getCompanyJobs({
     companyId: company._id as ObjectId,
+    level: req.query.level as JobLevel | undefined,
+    sort: req.query.sort as string | undefined,
     status,
     keyword,
     page,
@@ -92,6 +94,9 @@ export const getCompanyJobsController = async (req: Request, res: Response<unkno
         job_type: job.job_type,
         level: job.level,
         status: job.status,
+        view_count: job.view_count ?? 0,
+        applications_count: job.applications_count,
+        promotion: job.promotion,
         moderation_status: job.moderation_status,
         blocked_reason: job.blocked_reason ?? '',
         quantity: job.quantity,
@@ -100,6 +105,7 @@ export const getCompanyJobsController = async (req: Request, res: Response<unkno
         created_at: job.created_at,
         updated_at: job.updated_at
       })),
+      stats: result.stats,
       pagination: result.pagination
     }
   })

@@ -64,7 +64,8 @@ class PublicCompanyService {
 
     const company = await databaseService.companies.findOne(
       { _id: new ObjectId(companyId) },
-      { projection: { company_name: 1, logo: 1, website: 1, address: 1, description: 1, verified: 1 } }
+      { projection: { company_name: 1, logo: 1, website: 1, address: 1, description: 1, verified: 1,
+        industry: 1, company_size: 1, founded_year: 1, offices: 1, 'cover.url': 1, 'gallery.url': 1 } }
     )
     if (!company || company.verified !== true) return null
 

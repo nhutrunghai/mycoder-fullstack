@@ -1,0 +1,114 @@
+.candidate-dashboard-search {
+  display: flex;
+  width: clamp(190px, 25vw, 350px);
+  min-width: 0;
+  height: 38px;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--dashboard-border);
+  border-radius: 7px;
+  background: var(--dashboard-panel);
+  color: var(--dashboard-muted);
+  padding: 0 10px;
+  box-shadow: 0 1px 2px rgba(18, 20, 33, 0.04);
+}
+
+.candidate-dashboard-search-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+.candidate-dashboard-search-menu {
+  position: absolute;
+  z-index: 70;
+  top: calc(100% + 7px);
+  right: 0;
+  width: max(100%, 310px);
+  max-height: min(420px, 65vh);
+  overflow-y: auto;
+  border: 1px solid var(--dashboard-border);
+  border-radius: 8px;
+  background: var(--dashboard-panel);
+  box-shadow: 0 10px 28px rgba(20, 35, 60, 0.18);
+  padding: 5px;
+}
+
+.candidate-dashboard-search-menu button {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--dashboard-text);
+  cursor: pointer;
+  padding: 7px 10px;
+  text-align: left;
+}
+
+.candidate-dashboard-search-menu button.is-selected,
+.candidate-dashboard-search-menu button:focus-visible {
+  background: var(--dashboard-blue-soft);
+  outline: none;
+}
+
+.candidate-dashboard-search-menu button > .material-symbols-outlined {
+  color: var(--dashboard-blue-dark);
+  font-size: 20px;
+}
+
+.candidate-dashboard-search-menu button > span:last-child {
+  display: grid;
+  gap: 2px;
+}
+
+.candidate-dashboard-search-menu strong {
+  color: var(--dashboard-heading);
+  font-size: 12px;
+}
+
+.candidate-dashboard-search-menu small,
+.candidate-dashboard-search-menu p {
+  margin: 0;
+  color: var(--dashboard-muted);
+  font-size: 11px;
+}
+
+.candidate-dashboard-search-menu p {
+  padding: 12px;
+}
+
+.candidate-dashboard-search:focus-within {
+  border-color: var(--dashboard-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dashboard-blue) 14%, transparent);
+}
+
+.candidate-dashboard-search > .material-symbols-outlined {
+  flex: 0 0 auto;
+  font-size: 18px;
+}
+
+.candidate-dashboard-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--dashboard-text);
+  font-size: 11px;
+  box-shadow: none !important;
+}
+
+.candidate-dashboard-search input:focus,
+.candidate-dashboard-search input:focus-visible {
+  border: 0;
+  outline: none;
+  box-shadow: none !important;
+}
+
+.candidate-dashboard-search input::placeholder {
+  color: var(--dashboard-subtle);
+  opacity: 1;
+}

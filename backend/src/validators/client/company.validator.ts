@@ -42,8 +42,23 @@ const descriptionSchema = z
   .transform((val) => _.escape(val))
   .optional()
 
+const optionalText = (max: number) => z.string().trim().max(max).transform(val => _.escape(val)).optional()
+const details = {
+  legal_name: optionalText(160),
+  industry: optionalText(160),
+  company_size: optionalText(60),
+  founded_year: z.number().int().min(1800).max(new Date().getFullYear()).nullable().optional(),
+  tax_code: z.string().trim().regex(/^(?:\d{10}(?:-\d{3})?)?$/, 'Mã số thuế gồm 10 số hoặc có thêm hậu tố -XXX.').optional(),
+  offices: z.array(z.string().trim().min(2).max(200).transform(val => _.escape(val))).max(5).optional(),
+  representative: optionalText(100),
+  representative_title: optionalText(100),
+  contact_email: z.union([z.email(), z.literal('')]).optional(),
+  contact_phone: z.string().trim().regex(/^(?:\+?\d[()\d .-]{6,23}\d)?$/, 'Số điện thoại không hợp lệ.').optional()
+}
+
 export const createCompanyValidator = z.object({
-  body: z.object({
+  body: z.strictObject({
+    ...details,
     company_name: companyNameSchema,
     logo: logoSchema,
     website: websiteSchema,
@@ -55,6 +70,7 @@ export const createCompanyValidator = z.object({
 export const updateCompanyValidator = z.object({
   body: z
     .strictObject({
+      ...details,
       company_name: companyNameSchema.optional(),
       logo: logoSchema,
       website: websiteSchema,
@@ -64,11 +80,4 @@ export const updateCompanyValidator = z.object({
     .refine((data) => Object.keys(data).length > 0, {
       message: UserMessages.NOT_VALUE_PROFILE
     })
-})
-
-export const updateCompanyLogoValidator = z.object({
-  body: z.object({
-    logo: z.url({ message: UserMessages.LOGO_INVALID }),
-    logo_file_key: z.string().trim().min(1, { message: UserMessages.LOGO_FILE_KEY_REQUIRED })
-  })
 })

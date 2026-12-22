@@ -1,324 +1,158 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import Toast from '../../components/Toast.jsx'
-import { loadEmployerDashboardOverview } from '../../data/apiClient.js'
-import { toSafeImageUrl } from '../../utils/safeUrl.js'
+import UserAvatar from '../../components/UserAvatar.jsx'
+import useEmployerOverview from '../../hooks/useEmployerOverview.js'
+import { companyProgress } from '../../utils/companyProgress.js'
+import { profileText } from '../../utils/profileText.js'
+import './employer-overview.css'
 
-const statShells = [
-  {
-    key: 'openJobs',
-    label: 'Tin đang tuyển',
-    badge: 'Đang mở',
-    icon: 'work',
-    className: 'from-blue-500 to-indigo-600',
-  },
-  {
-    key: 'totalApplications',
-    label: 'Hồ sơ gần đây',
-    badge: 'Ứng viên',
-    icon: 'groups',
-    className: 'from-emerald-500 to-teal-600',
-  },
-  {
-    key: 'interviewing',
-    label: 'Phỏng vấn gần đây',
-    badge: 'Theo dõi',
-    icon: 'event_available',
-    className: 'from-amber-500 to-orange-600',
-  },
-  {
-    key: 'totalJobs',
-    label: 'Tổng tin tuyển dụng',
-    badge: 'Tất cả',
-    icon: 'business_center',
-    className: 'from-rose-500 to-pink-600',
-  },
-]
+const statuses = {
+  submitted: 'Hồ sơ mới', reviewing: 'Đang xem xét', shortlisted: 'Tiềm năng',
+  interviewing: 'Đang phỏng vấn', hired: 'Đã tuyển', rejected: 'Từ chối', withdrawn: 'Đã rút',
+}
 
-const quickActions = [
-  {
-    label: 'Đăng tin tuyển dụng',
-    description: 'Tạo vị trí mới và bắt đầu nhận hồ sơ.',
-    to: '/employer-post-job',
-    icon: 'add_circle',
-    className: 'bg-blue-600 hover:bg-blue-700',
-  },
-  {
-    label: 'Quản lý job',
-    description: 'Theo dõi trạng thái, hạn tuyển và hiệu quả từng tin.',
-    to: '/employer-job-list',
-    icon: 'checklist',
-    className: 'bg-emerald-600 hover:bg-emerald-700',
-  },
-  {
-    label: 'Hồ sơ ứng viên',
-    description: 'Xem, lọc và cập nhật trạng thái ứng viên.',
-    to: '/employer-received-cv',
-    icon: 'description',
-    className: 'bg-amber-500 hover:bg-amber-600',
-  },
-]
+function Icon({ name }) {
+  return <span className="material-symbols-outlined" aria-hidden="true">{name}</span>
+}
 
-function getCompanyInitials(name) {
-  return String(name || 'NTD')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join('')
-    .toUpperCase()
+function More({ children, ...props }) {
+  return <Link className="eo-more" {...props}>{children}<Icon name="arrow_forward" /></Link>
+}
+
+function CompanyStrip({ company }) {
+  const { company_name: name, logo, description, website, address, verified } = company
+  return (
+    <section className="eo-panel eo-company">
+      <UserAvatar key={logo} src={logo} name={name} className="eo-logo" imageClassName="object-contain" />
+      <div className="eo-identity">
+        <div><h2><Link to="/employer/company">{name}</Link></h2>
+          {verified && <span className="eo-chip eo-positive"><Icon name="verified" />Đã xác minh</span>}
+        </div>
+        {(company.industry || description) && <p title={profileText(description)}>{profileText(company.industry || description)}</p>}
+      </div>
+      <div className="eo-meta">
+        {address && <span title={address}><Icon name="location_on" /><span>{address}</span></span>}
+        {website && <span title={website}><Icon name="language" /><span>{website.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0]}</span></span>}
+      </div>
+      {verified && <div className="eo-controls">
+        <Link className="eo-button" to="/employer-job-list"><Icon name="description" />Quản lý tin tuyển dụng</Link>
+        <Link className="eo-button eo-primary" to="/employer-post-job"><Icon name="add" />Đăng tin mới</Link>
+      </div>}
+    </section>
+  )
+}
+
+function Metrics({ stats }) {
+  const metrics = [
+    ['Tin đang tuyển', stats.openJobs, `${stats.openJobs} tin đang mở`, <span className="eo-chip">{stats.openJobs ? 'Đang hoạt động' : 'Chưa có tin'}</span>],
+    ['Hồ sơ ứng viên mới', stats.newApplications, 'Chưa xử lý trong 30 ngày', <span className="eo-chip eo-positive">{stats.newApplications} hồ sơ</span>],
+    ['Hồ sơ đang phỏng vấn', stats.interviewing, 'Ứng viên trong vòng phỏng vấn', <Icon name="schedule" />],
+    ['Tổng tin tuyển dụng', stats.totalJobs, 'Tất cả tin tuyển dụng', <Icon name="business_center" />],
+  ]
+  return <div className="eo-metrics">{metrics.map(([title, value, caption, marker]) => (
+    <section className="eo-panel" key={title}>
+      <div className="eo-line"><h3>{title}</h3>{marker}</div>
+      <strong>{value}</strong><p>{caption}</p>
+    </section>
+  ))}</div>
+}
+
+function OpenJobs({ jobs, stats }) {
+  return <section className="eo-panel">
+    <div className="eo-line"><h2>Tin tuyển dụng đang mở ({stats.openJobs} tin)</h2>
+      <More to="/employer-job-list">Xem tất cả tin ({stats.totalJobs})</More></div>
+    {!jobs.length && <p className="eo-empty">Chưa có tin đang mở. <More to="/employer-post-job">Đăng tin mới</More></p>}
+    {jobs.map(job => (
+      <div className="eo-job" key={job._id}>
+        <div><h3>{job.title}</h3><small>{[job.location, job.type].filter(Boolean).join(' • ')}</small></div>
+        <span className={job.total ? 'eo-chip' : ''}>{job.total} hồ sơ</span>
+        <span>{job.interviewing} phỏng vấn</span>
+        {job.total ? <More to={`/employer-received-cv?job_id=${job._id}`}>Xem hồ sơ</More>
+          : <More to={`/employer-job-list?keyword=${encodeURIComponent(job.title)}`} state={{ focusJobId: job._id }}>Quản lý tin</More>}
+      </div>
+    ))}
+  </section>
+}
+
+function Activities({ recentActivities, stats }) {
+  return <section className="eo-panel eo-activity">
+    <h2>Hoạt động &amp; Hồ sơ ứng viên gần đây</h2>
+    <div className="eo-line"><h3>Hoạt động gần đây</h3>
+      <More to="/employer-received-cv">Xem tất cả hồ sơ ({stats.totalApplications})</More></div>
+    {!recentActivities.length && <p className="eo-empty">Chưa nhận được hồ sơ ứng tuyển.</p>}
+    {recentActivities.map(item => (
+      <div key={item.id} className="eo-event">
+        <span className="eo-initial">{item.candidateName[0]}</span>
+        <div>{item.title} <span className={`eo-chip eo-${item.status}`}>{statuses[item.status] || item.status}</span></div>
+        <small>{item.time}</small>
+        {item.status !== 'withdrawn' && <Link className="eo-button" to={`/employer-received-cv/${item.id}`}>Xem hồ sơ</Link>}
+      </div>
+    ))}
+  </section>
+}
+
+function Shortcuts({ stats, balance }) {
+  const links = [
+    ['add', 'Đăng tin tuyển dụng mới', 'Đăng tin tìm nhân tài IT', '/employer-post-job'],
+    ['inbox', `Xem hồ sơ đã nhận (${stats.totalApplications})`, 'Xét duyệt hồ sơ ứng viên', '/employer-received-cv'],
+    ['campaign', 'Quảng cáo tin tuyển dụng', 'Tiếp cận thêm ứng viên', '/employer-job-promotions'],
+    ['credit_card', `Nạp tiền vào ví${balance ? ` (${balance})` : ''}`, 'Ngân sách & thanh toán', '/employer-wallet'],
+  ]
+  return <section className="eo-panel">
+    <h2>Lối tắt xử lý nhanh</h2>
+    <div className="eo-shortcuts">{links.map(([icon, label, hint, to], i) => (
+      <Link className={`eo-button${i === 0 ? ' eo-primary' : ''}`} key={to} to={to}>
+        <Icon name={icon} /><div>{label}<small>{hint}</small></div>
+      </Link>
+    ))}</div>
+  </section>
+}
+
+function ProfileSummary({ company, stats }) {
+  const { percent: completeness } = companyProgress(company)
+  return <section className="eo-panel eo-summary">
+    <h2>Thông tin hồ sơ công ty</h2>
+    <p>Trạng thái doanh nghiệp</p>
+    <div className="eo-positive"><Icon name="check_circle" />Đã xác minh</div>
+    <div><Icon name="domain" />Hồ sơ công ty<strong>{completeness}% Hoàn thiện</strong></div>
+    <div><Icon name="business_center" />Tin đang mở<strong>{stats.openJobs} vị trí</strong></div>
+    <More to="/employer/company?edit=1">Chỉnh sửa hồ sơ công ty</More>
+  </section>
 }
 
 export default function EmployerOverviewDashboard() {
-  const navigate = useNavigate()
+  const { query, balance } = useEmployerOverview()
+  const { data, error, refetch } = query
   const location = useLocation()
-  const [company, setCompany] = useState(null)
-  const [stats, setStats] = useState({
-    totalJobs: 0,
-    openJobs: 0,
-    draftJobs: 0,
-    closedJobs: 0,
-    totalApplications: 0,
-    interviewing: 0,
-  })
-  const [recentActivities, setRecentActivities] = useState([])
-  const [needsAdminApproval, setNeedsAdminApproval] = useState(false)
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [logoFailed, setLogoFailed] = useState(false)
-  const [toast, setToast] = useState(location.state?.toast ?? null)
-
+  const navigate = useNavigate()
+  const [toast, setToast] = useState(location.state?.toast)
   useEffect(() => {
-    let mounted = true
+    if (location.state?.toast) navigate(location.pathname, { replace: true, state: null })
+  }, [location, navigate])
 
-    const loadData = async () => {
-      setIsLoading(true)
-      setError('')
-      try {
-        const data = await loadEmployerDashboardOverview()
-        if (!mounted) return
-        if (data?.needsCompanyProfile) {
-          navigate('/employer/company-registration', {
-            replace: true,
-            state: {
-              toast: location.state?.toast || null,
-            },
-          })
-          return
-        }
-        setNeedsAdminApproval(data?.needsAdminApproval === true)
-        setCompany(data.company)
-        setStats(data.stats)
-        setRecentActivities(data.recentActivities)
-      } catch (loadError) {
-        if (!mounted) return
-        const message = loadError.message || 'Không thể tải dashboard nhà tuyển dụng.'
-        setError(message)
-        setToast({ type: 'error', message })
-      } finally {
-        if (mounted) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    loadData()
-
-    return () => {
-      mounted = false
-    }
-  }, [location.state?.toast, navigate])
-
-  useEffect(() => {
-    if (!location.state?.toast) return
-
-    const { toast: _toast, ...nextState } = location.state
-    navigate(location.pathname, {
-      replace: true,
-      state: Object.keys(nextState).length ? nextState : null,
-    })
-  }, [location.pathname, location.state, navigate])
-
-  const companyName = company?.company_name || 'Nhà tuyển dụng'
-  const companyLogo = toSafeImageUrl(company?.logo)
-  const showCompanyLogo = Boolean(companyLogo) && !logoFailed
-  const companyMeta = useMemo(() => {
-    const details = [company?.address, company?.website].filter(Boolean)
-    return details.length ? details.join(' · ') : 'Thiết lập hồ sơ công ty để ứng viên tin tưởng hơn.'
-  }, [company])
-
-  useEffect(() => {
-    setLogoFailed(false)
-  }, [company?.logo])
-
-  return (
-    <div className="employer-dashboard-page">
-      <Toast toast={toast} onClose={() => setToast(null)} />
-
-
-      <div>
-
-        <div className="px-4 py-5 lg:px-6 lg:py-7">
-        <header className="mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 items-center gap-4">
-            {showCompanyLogo ? (
-              <img
-                src={companyLogo}
-                alt={companyName}
-                onError={() => setLogoFailed(true)}
-                className="h-14 w-14 rounded-xl object-cover ring-1 ring-slate-200"
-              />
-            ) : (
-              <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-blue-600 text-lg font-extrabold text-white">
-                {getCompanyInitials(companyName)}
-              </div>
-            )}
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-xl font-semibold leading-tight text-slate-900"><Link className="hover:underline" to="/employer/company">{companyName}</Link></h2>
-                {company?.verified && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">
-                    <span className="material-symbols-outlined text-[15px]">verified</span>
-                    Đã xác minh
-                  </span>
-                )}
-              </div>
-              <p className="mt-1 truncate text-sm font-medium text-slate-500">{companyMeta}</p>
-            </div>
-          </div>
-
-          {!needsAdminApproval && <div className="flex flex-wrap gap-2">
-            <Link to="/employer-post-job" className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700">
-              <span className="material-symbols-outlined text-[18px]">add</span>
-              Đăng tin mới
-            </Link>
-            <Link to="/employer-job-list" className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
-              <span className="material-symbols-outlined text-[18px]">manage_search</span>
-              Quản lý job
-            </Link>
-          </div>}
-        </header>
-
-        {error && (
-          <div className="mb-4 rounded-lg border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
-            {error}
-          </div>
-        )}
-
-        {needsAdminApproval ? (
-          <section className="overflow-hidden rounded-xl border border-amber-200 bg-white shadow-sm">
-            <div className="border-b border-amber-100 bg-gradient-to-r from-amber-50 via-orange-50 to-white px-5 py-6 sm:px-7">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-600">
-                  <span className="material-symbols-outlined text-[30px]">pending_actions</span>
-                </div>
-                <div>
-                  <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">Đang chờ xác minh</span>
-                  <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">Hồ sơ công ty đang được admin duyệt</h2>
-                  <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                    Chúng tôi đã nhận hồ sơ của <strong>{companyName}</strong>. Các chức năng đăng tin, quản lý ứng viên và lịch phỏng vấn sẽ được mở ngay sau khi hồ sơ được xác minh.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid gap-4 p-5 sm:grid-cols-3 sm:p-7">
-              {[
-                { icon: 'task_alt', title: 'Hồ sơ đã gửi', text: 'Thông tin công ty của bạn đã được ghi nhận.', tone: 'text-emerald-600 bg-emerald-50' },
-                { icon: 'admin_panel_settings', title: 'Admin đang kiểm tra', text: 'Vui lòng chờ kết quả xác minh từ quản trị viên.', tone: 'text-amber-600 bg-amber-50' },
-                { icon: 'rocket_launch', title: 'Bắt đầu tuyển dụng', text: 'Bạn sẽ có thể sử dụng đầy đủ tính năng sau khi được duyệt.', tone: 'text-blue-600 bg-blue-50' },
-              ].map((item) => (
-                <article key={item.title} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <span className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${item.tone}`}>
-                    <span className="material-symbols-outlined text-[21px]">{item.icon}</span>
-                  </span>
-                  <h3 className="mt-3 text-sm font-bold text-slate-900">{item.title}</h3>
-                  <p className="mt-1 text-xs leading-5 text-slate-500">{item.text}</p>
-                </article>
-              ))}
-            </div>
+  if (error) return <div className="eo" role="alert">{error.message}<button className="eo-button" onClick={() => refetch()}>Thử lại</button></div>
+  if (!data) return <div className="eo" role="status">Đang tải tổng quan…</div>
+  if (data.needsCompanyProfile) return <Navigate replace to="/employer/company-registration" state={{ toast }} />
+  return <div className="eo">
+    <Toast toast={toast} onClose={() => setToast(null)} />
+    <CompanyStrip company={data.company} />
+    {data.needsAdminApproval ? <section className="eo-panel">
+      <h2>Hồ sơ công ty đang chờ xác minh</h2>
+      <p>Bạn có thể đăng tin và quản lý ứng viên sau khi hồ sơ được duyệt.</p>
+      <More to="/employer/company">Xem hồ sơ công ty</More>
+    </section> : <>
+      <Metrics stats={data.stats} />
+      <div className="eo-columns">
+        <div><OpenJobs {...data} /><Activities {...data} /></div>
+        <aside>
+          <Shortcuts stats={data.stats} balance={balance} />
+          <ProfileSummary {...data} />
+          <section className="eo-panel eo-note"><h2>Ghi chú &amp; Hướng dẫn</h2>
+            <p><Icon name="lightbulb" />Mẹo tuyển dụng: Hãy phản hồi hồ sơ trong 48 giờ đầu để ứng viên sớm biết bước tiếp theo.</p>
           </section>
-        ) : <>
-        <section className="mb-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-[18px] font-bold text-slate-900">Tổng quan tuyển dụng</h2>
-            </div>
-            {isLoading && <span className="text-sm font-semibold text-slate-400">Đang tải...</span>}
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-            {statShells.map((card) => (
-              <article key={card.key} className={`rounded-lg bg-gradient-to-br p-4 text-white ${card.className}`}>
-                <div className="mb-4 flex items-center justify-between">
-                  <span className="material-symbols-outlined text-[26px]">{card.icon}</span>
-                  <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-bold">{card.badge}</span>
-                </div>
-                <p className="text-[34px] font-extrabold leading-none">{stats[card.key]}</p>
-                <p className="mt-1 text-[14px] font-semibold text-white/95">{card.label}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="mb-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-[18px] font-bold text-slate-900">Thao tác nhanh</h2>
-              <p className="mt-1 text-sm text-slate-500">Các luồng chính cho nhà tuyển dụng.</p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {quickActions.map((item) => (
-              <Link
-                key={item.to}
-                to={item.to}
-                className={`inline-flex min-h-[54px] items-center justify-center gap-2 rounded-md px-3 py-2.5 text-[15px] font-bold text-white transition ${item.className}`}
-                title={item.description}
-              >
-                <span className="material-symbols-outlined text-[19px]">{item.icon}</span>
-                <span className="truncate">{item.label}</span>
-              </Link>
-            ))}
-          </div>
-        </section>
-
-        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-[18px] font-bold text-slate-900">Hoạt động gần đây</h2>
-              <p className="mt-1 text-sm text-slate-500">Các hồ sơ mới nhất từ những tin tuyển dụng của công ty.</p>
-            </div>
-            <Link to="/employer-received-cv" className="hidden text-sm font-bold text-blue-600 hover:text-blue-700 md:inline-flex">
-              Xem hồ sơ
-            </Link>
-          </div>
-
-          <div className="space-y-2">
-            {recentActivities.length ? (
-              recentActivities.map((item) => (
-                <article key={item.id} className="flex items-center justify-between gap-4 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-blue-600 ring-1 ring-slate-200">
-                      <span className="material-symbols-outlined text-[19px]">person_add</span>
-                    </div>
-                    <p className="truncate text-[14px] font-semibold text-slate-700">{item.title}</p>
-                  </div>
-                  <span className={`shrink-0 text-[12px] font-bold ${item.tone}`}>{item.time}</span>
-                </article>
-              ))
-            ) : (
-              <article className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3.5 py-8 text-center">
-                <span className="material-symbols-outlined text-[36px] text-slate-300">inbox</span>
-                <p className="mt-2 text-[14px] font-semibold text-slate-500">Không có hoạt động gì gần đây</p>
-              </article>
-            )}
-          </div>
-        </section>
-        </>}
-        </div>
+        </aside>
       </div>
-    </div>
-  )
+    </>}
+  </div>
 }

@@ -7,9 +7,6 @@ import { buildApiUrl, clearClientAuthSession, createJsonHeaders, getAccessToken,
 const FAVORITE_CACHE_TTL = 30000
 const JSON_GET_CACHE_TTL = 10000
 const EMPLOYER_OVERVIEW_CACHE_TTL = 15000
-const EMPLOYER_OVERVIEW_JOB_LIMIT = 24
-const EMPLOYER_RECENT_JOB_LIMIT = 8
-const EMPLOYER_RECENT_APPLICATION_LIMIT = 5
 let favoriteIdsCache = null
 let employerOverviewCache = null
 const jsonGetCache = new Map()
@@ -611,12 +608,12 @@ export async function loadCompanyShowcase() {
   }))
 }
 
-export async function loadPublicCompany(id, { page = 1, q = '', location = '', categoryId = '' } = {}) {
-  const params = new URLSearchParams({ page: String(page), limit: '8' })
+export async function loadPublicCompany(id, { page = 1, limit = 8, q = '', location = '', categoryId = '' } = {}) {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit) })
   if (q) params.set('q', q)
   if (location) params.set('location', location)
   if (categoryId) params.set('category_id', categoryId)
-  const payload = await requestJson(`/companies/${encodeURIComponent(id)}?${params}`)
+  const payload = await requestJson(`/companies/${encodeURIComponent(id)}?${params}`, { noCache: true })
   const data = payload?.data
   if (!data?.company) throw new Error('Không tìm thấy công ty.')
   return {
@@ -624,6 +621,12 @@ export async function loadPublicCompany(id, { page = 1, q = '', location = '', c
       id: normalizeObjectId(data.company._id),
       name: profileText(repairText(data.company.company_name)),
       logo: data.company.logo || '',
+      cover: data.company.cover?.url,
+      gallery: data.company.gallery || [],
+      industry: profileText(data.company.industry),
+      size: profileText(data.company.company_size),
+      founded: data.company.founded_year,
+      offices: (data.company.offices || []).map(profileText),
       website: data.company.website || '',
       address: profileText(repairText(data.company.address || '')),
       description: profileText(repairText(data.company.description || '')),
@@ -865,6 +868,12 @@ export async function loadCandidateDashboardSnapshot() {
   }
 }
 
+export function recordJobView(id) {
+  return requestJson(`/jobs/${encodeURIComponent(id)}/views`, {
+    method: 'POST', auth: Boolean(getAccessToken()), redirectOnUnauthorized: false,
+  })
+}
+
 function formatRelativeTime(value) {
   if (!value) return 'V\u1eeba c\u1eadp nh\u1eadt'
   const date = new Date(value)
@@ -974,6 +983,8 @@ function normalizeEmployerJobListItem(job = {}) {
   return {
     id: jobId,
     backendId: jobId,
+    views: Number(job.view_count ?? 0),
+    promotion: job.promotion,
     title: repairText(job.title || 'Tin tuy\u1ec3n d\u1ee5ng ch\u01b0a \u0111\u1eb7t t\u00ean'),
     department: repairText(getJobCategoryNames(job)[0] || mapLevel(job.level)),
     type: mapJobType(job.job_type),
@@ -992,10 +1003,6 @@ function normalizeEmployerJobListItem(job = {}) {
     latestApplication: null,
     packageType: 'G\u00f3i th\u01b0\u1eddng',
   }
-}
-
-function getPayloadTotal(payload, fallback = 0) {
-  return Number(payload?.data?.pagination?.total ?? payload?.pagination?.total ?? fallback)
 }
 
 function getEmployerOverviewCacheKey() {
@@ -1039,6 +1046,8 @@ function mapEmployerApplicationActivity(application, job) {
   return {
     id: application?._id || `${job?._id || job?.id}-${candidateName}-${application?.updated_at || application?.applied_at}`,
     title: `${candidateName} ${statusText} cho ${jobTitle}`,
+    candidateName,
+    status,
     time: formatEmployerRelativeTime(application?.updated_at || application?.applied_at),
     timestamp: new Date(application?.updated_at || application?.applied_at || 0).getTime(),
     tone: status === 'hired' ? 'text-emerald-600' : status === 'interviewing' ? 'text-amber-600' : 'text-blue-600',
@@ -1091,65 +1100,18 @@ export async function loadEmployerDashboardOverview({ force = false } = {}) {
     })
   }
 
-  const [jobsPayload, openPayload, draftPayload, closedPayload] = await Promise.all([
-    requestJson(`/company/jobs?page=1&limit=${EMPLOYER_OVERVIEW_JOB_LIMIT}`, { auth: true, noCache: force }),
-    requestJson('/company/jobs?page=1&limit=1&status=open', { auth: true, noCache: force }).catch(() => null),
-    requestJson('/company/jobs?page=1&limit=1&status=draft', { auth: true, noCache: force }).catch(() => null),
-    requestJson('/company/jobs?page=1&limit=1&status=closed', { auth: true, noCache: force }).catch(() => null),
-  ])
-  const jobs = getCompanyJobsFromPayload(jobsPayload)
-  const totalJobs = Number(jobsPayload?.data?.pagination?.total || jobs.length)
-  const openJobs = getPayloadTotal(openPayload, jobs.filter((job) => job.status === 'open').length)
-  const draftJobs = getPayloadTotal(draftPayload, jobs.filter((job) => job.status === 'draft').length)
-  const closedJobs = getPayloadTotal(closedPayload, jobs.filter((job) => job.status === 'closed').length)
-  const jobsForApplications = jobs.slice(0, EMPLOYER_RECENT_JOB_LIMIT)
-
-  const applicationResults = await Promise.all(
-    jobsForApplications.map(async (job) => {
-      const jobId = job?._id || job?.id
-      if (!jobId) {
-        return { job, applications: [], total: 0, interviewing: 0 }
-      }
-
-      const allPayload = await requestJson(
-        `/company/jobs/${encodeURIComponent(jobId)}/applications?page=1&limit=${EMPLOYER_RECENT_APPLICATION_LIMIT}`,
-        { auth: true, noCache: force },
-      ).catch(() => null)
-      const applications = getCompanyApplicationsFromPayload(allPayload)
-
-      return {
-        job,
-        applications,
-        total: getPayloadTotal(allPayload, applications.length),
-        interviewing: applications.filter((application) => application?.status === 'interviewing').length,
-      }
-    }),
-  )
-
-  const totalApplications = applicationResults.reduce((sum, item) => sum + item.total, 0)
-  const interviewing = applicationResults.reduce((sum, item) => sum + item.interviewing, 0)
-  const recentActivities = applicationResults
-    .flatMap((item) => item.applications.map((application) => mapEmployerApplicationActivity(application, item.job)))
-    .sort((a, b) => b.timestamp - a.timestamp)
-    .slice(0, 5)
-
+  const { data } = await requestJson('/company/overview', { auth: true, noCache: true })
   return writeEmployerOverviewCache({
     needsCompanyProfile: false,
     needsAdminApproval: false,
     company,
-    stats: {
-      totalJobs,
-      openJobs,
-      draftJobs,
-      closedJobs,
-      totalApplications,
-      interviewing,
-    },
-    recentActivities,
+    stats: data.stats,
+    jobs: data.jobs.map(job => ({ ...job, type: mapJobType(job.job_type) })),
+    recentActivities: data.recent.map(application => mapEmployerApplicationActivity(application, application.job)),
   })
 }
 
-export async function loadEmployerJobsList({ page = 1, limit = 5, status, keyword } = {}) {
+export async function loadEmployerJobsList({ page = 1, limit = 5, status, keyword, level, sort } = {}) {
   const params = new URLSearchParams({
     page: String(page),
     limit: String(limit),
@@ -1158,37 +1120,15 @@ export async function loadEmployerJobsList({ page = 1, limit = 5, status, keywor
   if (status) params.set('status', status)
   if (keyword?.trim()) params.set('keyword', keyword.trim())
 
-  const payload = await requestJson(`/company/jobs?${params.toString()}`, { auth: true })
+  if (level) params.set('level', level)
+  if (sort) params.set('sort', sort)
+  const payload = await requestJson(`/company/jobs?${params.toString()}`, { auth: true, noCache: true })
   const rawJobs = getCompanyJobsFromPayload(payload)
-  const jobs = await Promise.all(
-    rawJobs.map(async (job) => {
-      const normalizedJob = normalizeEmployerJobListItem(job)
-      if (!normalizedJob.backendId) return normalizedJob
-
-      try {
-        const applicationsPayload = await requestJson(
-          `/company/jobs/${encodeURIComponent(normalizedJob.backendId)}/applications?page=1&limit=3`,
-          { auth: true },
-        )
-        const applications = getCompanyApplicationsFromPayload(applicationsPayload).map((application) =>
-          normalizeEmployerApplicant(application),
-        )
-        const totalApplicants = getPayloadTotal(applicationsPayload, applications.length)
-
-        return {
-          ...normalizedJob,
-          applicants: applications,
-          applicantsCount: totalApplicants,
-          latestApplication: applications[0] || null,
-        }
-      } catch {
-        return normalizedJob
-      }
-    }),
-  )
+  const jobs = rawJobs.map(normalizeEmployerJobListItem)
 
   return {
     jobs,
+    stats: payload.data.stats,
     pagination: payload?.data?.pagination || {
       page,
       limit,
@@ -1248,8 +1188,9 @@ export async function loadEmployerJobApplications({ jobId, status, page = 1, lim
   }
 }
 
-export async function loadEmployerReceivedApplications({ status, jobId, keyword = '', page = 1, limit = 10 } = {}) {
+export async function loadEmployerReceivedApplications({ status, jobId, level, keyword = '', page = 1, limit = 10 } = {}) {
   const params = new URLSearchParams({ page: String(page), limit: String(limit) })
+  if (level) params.set('level', level)
   if (status) params.set('status', status)
   if (jobId) params.set('job_id', jobId)
   if (keyword.trim()) params.set('keyword', keyword.trim())
@@ -1328,6 +1269,25 @@ export async function getOwnCompany() {
   return response.data
 }
 
+export async function changeCompanyImage(kind, file, key) {
+  let bytes
+  if (file) {
+    try { bytes = await file.arrayBuffer() }
+    catch { throw new Error('Không đọc được tệp ảnh. Hãy chọn lại ảnh từ máy tính.') }
+  }
+  try {
+    await requestJson(`/company/media/${kind}${key ? `?key=${encodeURIComponent(key)}` : ''}`, file
+      ? { method: 'POST', auth: true, headers: { 'Content-Type': file.type }, body: bytes }
+      : { method: 'DELETE', auth: true })
+  } catch (error) {
+    if (error.status === 413) throw new Error('Ảnh vượt quá giới hạn tải lên. Hãy chọn ảnh không quá 4 MB.')
+    if (error instanceof TypeError) throw new Error('Mất kết nối với máy chủ. Hãy kiểm tra hồ sơ trước khi thử lại để tránh tải trùng ảnh.')
+    throw error
+  }
+  clearEmployerOverviewCache()
+  clearJsonCacheByPath('/companies')
+}
+
 export async function updateOwnCompany(changes) {
   const response = await requestJson('/company', { method: 'PATCH', auth: true, body: JSON.stringify(changes) })
   clearEmployerOverviewCache()
@@ -1337,23 +1297,10 @@ export async function updateOwnCompany(changes) {
 }
 
 export async function createCompanyProfile(payload) {
-  const body = {
-    company_name: String(payload?.company_name || '').trim(),
-    address: String(payload?.address || '').trim(),
-  }
-
-  const website = String(payload?.website || '').trim()
-  const logo = String(payload?.logo || '').trim()
-  const description = String(payload?.description || '').trim()
-
-  if (website) body.website = website
-  if (logo) body.logo = logo
-  if (description) body.description = description
-
   const response = await requestJson('/company', {
     method: 'POST',
     auth: true,
-    body: JSON.stringify(body),
+    body: JSON.stringify(payload),
   })
 
   clearEmployerOverviewCache()

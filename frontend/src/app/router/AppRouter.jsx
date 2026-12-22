@@ -117,7 +117,7 @@ export default function AppRouter() {
         <Route path="/employer/company" element={employerPage('company', 'Hồ sơ công ty', <EmployerProfile />, false)} />
         <Route path="/employer/company-registration" element={employerPage('company', 'Hồ sơ công ty', <EmployerCompanyRegistration />, false)} />
         <Route path="/employer-post-job" element={employerPage('post-job', 'Soạn tin tuyển dụng', <EmployerRecruitmentDashboard />)} />
-        <Route path="/employer-job-list" element={employerPage('job-list', 'Tin tuyển dụng', <EmployerJobList />)} />
+        <Route path="/employer-job-list" element={employerPage('job-list', 'Quản lý tin tuyển dụng', <EmployerJobList />)} />
         <Route path="/employer-received-cv" element={employerPage('received-cv', 'Hồ sơ đã nhận', <EmployerReceivedProfiles />)} />
         <Route path="/employer-received-cv/:applicationId" element={employerPage('received-cv', 'Chi tiết ứng viên', <EmployerCandidateDetail />)} />
         <Route path="/employer-notifications" element={employerPage('notifications', 'Thông báo', <EmployerNotifications />)} />

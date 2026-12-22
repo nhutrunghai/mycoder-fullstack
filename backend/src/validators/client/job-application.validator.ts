@@ -1,6 +1,6 @@
 import _ from 'lodash'
 import { z } from 'zod'
-import { JobApplicationStatus } from '~/constants/enums'
+import { JobApplicationStatus, JobLevel } from '~/constants/enums'
 import UserMessages from '~/constants/messages/index'
 
 const applicationStatusValues = Object.values(JobApplicationStatus) as [JobApplicationStatus, ...JobApplicationStatus[]]
@@ -78,6 +78,8 @@ export const getMyAppliedJobsValidator = z.object({
 
 export const listCompanyApplicationsValidator = getCompanyJobApplicationsValidator.extend({
   query: getCompanyJobApplicationsValidator.shape.query.extend({
+    level: z.nativeEnum(JobLevel).optional(),
+    status: z.union([z.enum(applicationStatusValues), z.literal('ended')]).optional(),
     keyword: z.string().trim().max(160).optional(),
     job_id: z.string().regex(/^[a-fA-F0-9]{24}$/).optional()
   })

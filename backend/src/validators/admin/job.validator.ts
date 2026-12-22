@@ -14,6 +14,7 @@ const adminJobModerationStatusValues = [JobModerationStatus.ACTIVE, JobModeratio
 
 export const getAdminJobsValidator = z.object({
   query: z.object({
+    sort: z.enum(['views']).optional(),
     companyId: z
       .string()
       .trim()

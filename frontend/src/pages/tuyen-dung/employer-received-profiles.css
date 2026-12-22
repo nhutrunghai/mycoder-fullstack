@@ -1,0 +1,101 @@
+.erp {
+  padding: 20px 24px;
+  color: var(--dashboard-heading);
+  font-size: 13px;
+  --line: 1px solid var(--dashboard-border);
+}
+.erp :is(button, select, summary) { cursor: pointer; }
+.erp :is(button, a, select, summary, input):focus-visible {
+  outline: 2px solid var(--dashboard-blue-dark);
+  outline-offset: 2px;
+}
+.erp button:disabled { opacity: .5; cursor: not-allowed; }
+.erp .material-symbols-outlined { font-size: 16px; }
+.erp-stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin-bottom: 20px; }
+.erp-stat, .erp-panel {
+  background: var(--dashboard-panel);
+  border: var(--line);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px #11182708;
+}
+.erp-stat { display: flex; gap: 12px; align-items: center; padding: 14px 16px; min-height: 100px; }
+.erp-stat-icon { display: grid; place-items: center; flex: 0 0 34px; height: 34px; border-radius: 7px; color: #2352af; background: #edf5ff; }
+.erp-stat-icon span { font-size: 19px; }
+.erp-stat--submitted .erp-stat-icon { color: #6740b9; background: #f5f1ff; }
+.erp-stat--reviewing .erp-stat-icon { color: #087b92; background: #ecfcff; }
+.erp-stat--interviewing .erp-stat-icon { color: #975c08; background: #fff7de; }
+.erp-stat h2 { font-size: 13px; font-weight: 600; }
+.erp-stat strong { display: block; font-size: 24px; line-height: 1.3; margin: 2px 0; }
+.erp-stat p, .erp-muted, .erp-table small, .erp-footer { color: var(--dashboard-muted); font-size: 12px; }
+.erp-tabs { display: flex; padding: 0 16px; border-bottom: var(--line); gap: 12px; overflow-x: auto; }
+.erp-tabs button { white-space: nowrap; padding: 13px 8px 11px; border-bottom: 2px solid transparent; font-weight: 500; }
+.erp-tabs button[aria-pressed=true] { color: var(--dashboard-blue-dark); border-color: currentColor; font-weight: 600; }
+.erp-tabs button:focus-visible { outline-offset: -3px; }
+.erp-tabs button:hover, .erp-retry { color: var(--dashboard-blue-dark); }
+.erp-filters { display: grid; grid-template-columns: 2.3fr 1.1fr 1fr 1fr; gap: 12px; padding: 16px; border-bottom: var(--line); }
+.erp-search, .erp select, .erp-button, .erp .admin-table-toolbar :is(button,summary) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: var(--line);
+  color: var(--dashboard-heading);
+  background: var(--dashboard-panel);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.erp .erp-filters select, .erp-search { min-height: 36px; width: 100%; font-size: 13px; font-weight: 400; text-overflow: ellipsis; }
+.erp-search { color: var(--dashboard-muted); }
+.erp-search:focus-within { border-color: var(--dashboard-blue-dark); }
+.erp .erp-search input { background: transparent; min-width: 0; width: 100%; color: var(--dashboard-heading); border: none; outline: none; box-shadow: none; padding: 0; font: inherit; }
+.erp .admin-table-toolbar, .erp .admin-table-popover { background: var(--dashboard-panel); color: var(--dashboard-text); border-color: var(--dashboard-border); }
+.erp .admin-table-toolbar-end { flex-wrap: wrap; }
+.erp .admin-table-toolbar :is(button,summary):hover, .erp-button:hover, .erp-table tr:has(input:checked), .erp-table tbody tr:hover { background: var(--dashboard-blue-soft); }
+.erp .admin-table-container input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--dashboard-blue); vertical-align: middle; }
+.erp-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+.erp-table th { text-transform: uppercase; color: var(--dashboard-muted); background: var(--dashboard-bg); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.erp-table :is(th,td) { padding: 11px 10px; vertical-align: middle; border-bottom: var(--line); }
+.erp-table td { height: 82px; }
+.erp-table .admin-table-check-cell { width: 40px; padding-left: 16px; padding-right: 4px; }
+.erp-table :is(th,td):last-child { text-align: right; padding-right: 16px; }
+.erp-table strong { font-weight: 600; }
+.erp-table small { display: block; margin-top: 3px; overflow-wrap: anywhere; }
+.erp-person { display: flex; gap: 10px; align-items: center; min-width: 195px; max-width: 340px; overflow-wrap: anywhere; }
+.erp-avatar { position: relative; display: grid; place-items: center; flex: 0 0 36px; height: 36px; font-weight: 600; border-radius: 50%; overflow: hidden; }
+.erp-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.erp-status { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 20px; font-size: 12px; font-weight: 500; color: #475569; background: #e9edf2; }
+.erp-status::before { content: ''; background: currentColor; width: 6px; height: 6px; border-radius: 50%; }
+.erp-status--submitted { background: #554ad8; color: white; }
+.erp-status--reviewing { background: #fff1c4; color: #845000; }
+.erp-status--interviewing, .erp-status--shortlisted { background: #e1efff; color: #174e99; }
+.erp-status--hired { background: #ddf8ee; color: #036448; }
+.erp-status--rejected { background: #ffe4e6; color: #a01c38; }
+.erp-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; min-width: 145px; }
+.erp-tags span { font-size: 11px; background: var(--dashboard-bg); border: var(--line); border-radius: 12px; padding: 2px 7px; }
+.erp-cv span { color: #cc4545; }
+.erp-view, .erp-footer [aria-current] { background: var(--dashboard-blue-soft); color: var(--dashboard-blue-dark); }
+.erp-button:hover { border-color: var(--dashboard-blue-dark); text-decoration: none; }
+.erp-table .erp-empty { text-align: center; height: 140px; color: var(--dashboard-muted); }
+.erp-footer, .erp-footer nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.erp-footer { justify-content: space-between; padding: 14px 16px; }
+.erp-footer [aria-current] { padding: 7px 10px; border-radius: 5px; }
+.erp-cv-frame { width: 100%; height: 65vh; margin-top: 12px; }
+@media (max-width: 1150px) {
+  .erp { padding: 16px; }
+  .erp-stats, .erp-filters { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 640px) {
+  .erp { padding: 10px; }
+  .erp-filters { grid-template-columns: minmax(0,1fr); }
+  .erp-stat { padding: 10px; gap: 6px; align-items: start; flex-direction: column; }
+  .erp .admin-table-toolbar-end { margin-left: 0; gap: 5px; }
+  .erp .admin-table-toolbar-end :is(button,summary) { padding-inline: 6px; }
+  .erp .admin-table-toolbar { position: relative; }
+  .erp .admin-table-toolbar details { position: static; }
+  .erp .admin-table-popover { right: 8px; max-width: calc(100% - 16px); }
+}

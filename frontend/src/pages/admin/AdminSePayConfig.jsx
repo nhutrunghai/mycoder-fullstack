@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout.jsx'
 import AdminModal from '../../components/admin/AdminModal.jsx'
+import ListFooter from '../../components/ListFooter.jsx'
 import Toast from '../../components/Toast.jsx'
 import {
   getAdminSePayConfig,
@@ -43,6 +44,8 @@ export default function AdminSePayConfig() {
   const [config, setConfig] = useState(null)
   const [diagnostics, setDiagnostics] = useState(null)
   const [dateRangeParam, setDateRangeParam] = useState('')
+  const [orderSize, setOrderSize] = useState(10)
+  const [orderPage, setOrderPage] = useState(1)
   const [selectedOrder, setSelectedOrder] = useState(null)
   const [detailModalOpen, setDetailModalOpen] = useState(false)
   const [secretOpen, setSecretOpen] = useState(false)
@@ -158,7 +161,7 @@ export default function AdminSePayConfig() {
         type: result?.connected ? 'success' : 'error',
         message: result?.message || (result?.connected ? 'Kết nối SePay Gateway thành công.' : 'Kết nối SePay thất bại.'),
       })
-      loadDiagnostics(recentLimit)
+      await loadDiagnostics(dateRangeParam)
     } catch (error) {
       setToast({ type: 'error', message: error.message || 'Lỗi kiểm tra kết nối SePay.' })
     } finally {
@@ -172,6 +175,9 @@ export default function AdminSePayConfig() {
   }
 
   const recentOrders = diagnostics?.recent_orders ?? []
+  const orderPages = orderSize === 'all' ? 1 : Math.max(1, Math.ceil(recentOrders.length / orderSize))
+  const currentPage = Math.min(orderPages, orderPage)
+  const visibleOrders = orderSize === 'all' ? recentOrders : recentOrders.slice((currentPage - 1) * orderSize, currentPage * orderSize)
 
   return (
     <AdminLayout
@@ -360,6 +366,7 @@ export default function AdminSePayConfig() {
             value={dateRangeParam}
             onChange={(e) => {
               setDateRangeParam(e.target.value)
+              setOrderPage(1)
               loadDiagnostics(e.target.value)
             }}
             className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700"
@@ -387,7 +394,7 @@ export default function AdminSePayConfig() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {recentOrders.map((order) => {
+              {visibleOrders.map((order) => {
                 const user = (typeof order.user_id === 'object' ? order.user_id : null) || order.user || {}
                 const statusInfo = orderStatusMap[order.status] || {
                   label: order.status,
@@ -461,6 +468,8 @@ export default function AdminSePayConfig() {
             </div>
           ) : null}
         </div>
+        <ListFooter value={orderSize} sizes={[10,20,50]} unit="đơn" count={visibleOrders.length} pagination={{page:currentPage,total:recentOrders.length,total_pages:orderPages}}
+          onPageChange={setOrderPage} onSizeChange={size => {setOrderSize(size);setOrderPage(1)}} />
       </section>
 
       {/* Order Detail Modal (Center Modal) */}

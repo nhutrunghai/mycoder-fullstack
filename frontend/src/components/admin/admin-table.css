@@ -22,6 +22,17 @@ section:has(> .overflow-x-auto > .admin-table-container),
 .admin-record-toolbar button, .admin-record-toolbar select, .admin-record-footer button { min-height: 32px; padding: 4px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: white; color: #334155; font-size: 12px; }
 .admin-record-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-top: 1px solid #e2e8f0; font-size: 12px; }
 .admin-record-footer button:disabled { opacity: .45; cursor: not-allowed; }
+.admin-shell .admin-record-footer select {
+  align-items: center;
+  width: auto;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  appearance: auto;
+  background-image: none;
+}
 .admin-shortcuts-trigger { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; min-height: 32px; border: 1px solid #dbe3e0; border-radius: 6px; background: white; color: #475569; cursor: pointer; }
 .admin-shortcuts-toast { position: fixed; z-index: 70; right: 24px; bottom: 24px; width: min(390px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; border: 1px solid #dbe3e0; border-radius: 8px; background: white; color: #334155; box-shadow: 0 12px 40px #17212630; padding: 16px; }
 .admin-shortcuts-toast header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

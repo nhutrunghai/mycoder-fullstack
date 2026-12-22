@@ -189,6 +189,8 @@ export const updateJobStatusValidator = z.object({
 
 export const getCompanyJobsValidator = z.object({
   query: z.object({
+    level: jobLevelSchema.optional(),
+    sort: z.enum(['newest', 'views', 'updated']).optional(),
     page: z.coerce.number().int().min(1).optional().default(1),
     limit: z.coerce.number().int().min(1).max(100).optional().default(10),
     status: listStatusSchema.optional(),

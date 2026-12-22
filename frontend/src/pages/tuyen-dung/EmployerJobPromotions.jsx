@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import ListFooter from '../../components/ListFooter.jsx'
+import useScrollList from '../../hooks/useScrollList.js'
 import { Link } from 'react-router-dom'
 import Toast from '../../components/Toast.jsx'
 import { formatCurrencyVi as formatMoney, formatDateTimeVi as formatDateTime } from '../../utils/formatters.js'
@@ -12,6 +14,8 @@ import { getCompanyJobPromotions } from '../../api/companyService.js'
 export default function EmployerJobPromotions() {
   const [promotions, setPromotions] = useState([])
   const [status, setStatus] = useState('')
+  const [size, setSize] = useState(10)
+  const limit = size === 'all' ? 20 : size
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, total_pages: 1 })
   const [loading, setLoading] = useState(true)
   const [toast, setToast] = useState(null)
@@ -20,7 +24,7 @@ export default function EmployerJobPromotions() {
     let active = true
     getCompanyJobPromotions({
       page: pagination.page,
-      limit: pagination.limit,
+      limit,
       status: status || undefined,
     })
       .then((data) => {
@@ -41,7 +45,7 @@ export default function EmployerJobPromotions() {
     return () => {
       active = false
     }
-  }, [pagination.page, pagination.limit, status])
+  }, [pagination.page, limit, status])
 
   const stats = useMemo(() => ({
     active: promotions.filter((item) => item.status === 'active').length,
@@ -50,8 +54,10 @@ export default function EmployerJobPromotions() {
     totalSpent: promotions.reduce((sum, item) => sum + Number(item.amount_paid || 0), 0),
   }), [promotions])
 
-  const canGoPrev = Number(pagination.page) > 1
-  const canGoNext = Number(pagination.page) < Number(pagination.total_pages || 1)
+  const more = useScrollList({ enabled: size === 'all' && !loading && pagination.page === 1 && pagination.limit === limit,
+    rows: promotions, pagination, scope: status,
+    loadPage: async page => (await getCompanyJobPromotions({ page, limit, status: status || undefined })).items || [],
+  })
 
   return (
     <div className="employer-dashboard-page">
@@ -116,7 +122,7 @@ export default function EmployerJobPromotions() {
               </div>
             ) : null}
 
-            {promotions.map((promotion) => (
+            {more.rows.map((promotion) => (
               <article key={promotion._id} className="rounded-lg border border-slate-200 bg-white px-4 py-4 shadow-sm lg:px-5">
                 <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
                   <div className="min-w-0 flex-1">
@@ -168,28 +174,9 @@ export default function EmployerJobPromotions() {
           </section>
 
           <section className="rounded-lg border border-slate-200 bg-white px-4 py-4 shadow-sm lg:px-5">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">Tổng số gói quảng cáo: {pagination.total || promotions.length}</p>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={!canGoPrev}
-                  onClick={() => setPagination((current) => ({ ...current, page: Number(current.page || 1) - 1 }))}
-                  className="inline-flex h-10 min-w-[44px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <span className="material-symbols-outlined text-[18px]">chevron_left</span>
-                </button>
-                <span className="px-2 text-sm font-semibold text-slate-500">Trang {pagination.page || 1}/{pagination.total_pages || 1}</span>
-                <button
-                  type="button"
-                  disabled={!canGoNext}
-                  onClick={() => setPagination((current) => ({ ...current, page: Number(current.page || 1) + 1 }))}
-                  className="inline-flex h-10 min-w-[88px] items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  Tiếp
-                </button>
-              </div>
-            </div>
+            <ListFooter value={size} sizes={[10,15,20]} unit="chiến dịch" pagination={pagination} count={more.rows.length} busy={loading} more={more}
+              onPageChange={page => setPagination(current => ({...current,page}))}
+              onSizeChange={value => {setSize(value);setPagination(current => ({...current,page:1}))}} />
           </section>
         </div>
       </div>

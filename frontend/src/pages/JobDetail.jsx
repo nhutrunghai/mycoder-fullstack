@@ -13,6 +13,7 @@ import { useFavoriteStore } from '../stores/useFavoriteStore.js'
 import { hasAccessToken } from '../config/api.js'
 import { applyToJob, loadJobDetail, loadOtherJobDetails, loadUserUploadedCvs, searchPublicJobs, withdrawAppliedJob } from '../data/apiClient.js'
 import './job-detail.css'
+import { recordJobView } from '../data/apiClient.js'
 
 function ReferenceIcon({ name, className }) {
   const iconProps = {
@@ -76,6 +77,26 @@ export default function JobDetail() {
   const [job, setJob] = useState(null)
   const [isLoadingJob, setIsLoadingJob] = useState(true)
   const [jobLoadError, setJobLoadError] = useState('')
+  const visibleJobId = !session.isLoading && !isLoadingJob && job?.id === id ? id : null
+  useEffect(() => {
+    if (!visibleJobId) return
+    let timer
+    let sent = false
+    function schedule() {
+      clearTimeout(timer)
+      if (!document.hidden && !sent) timer = setTimeout(() => {
+        if (document.hidden) return
+        sent = true
+        recordJobView(visibleJobId).catch(() => {})
+      }, 2000)
+    }
+    schedule()
+    document.addEventListener('visibilitychange', schedule)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', schedule)
+    }
+  }, [visibleJobId])
   const [keyword, setKeyword] = useState('')
   const [location, setLocation] = useState('')
   const searchCategories = useJobSearchCategories()

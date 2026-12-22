@@ -11,7 +11,7 @@ function textContent(node) {
   return Children.toArray(node.props.children).map(textContent).join(' ')
 }
 
-export default function AdminTable({ tableId, records = [], bulkActions = [], onBulkComplete, exportRows, exportFormats = ['json', 'csv'], disabled = false, scopeKey, onExportError, onView, onEdit, onCreate, formId, runBatch, children, ...props }) {
+export default function AdminTable({ tableId, records = [], selectionScopeRows, bulkActions = [], onBulkComplete, exportRows, exportFormats = ['json', 'csv'], disabled = false, scopeKey, onExportError, onView, onEdit, onCreate, formId, runBatch, children, ...props }) {
   const [hidden, setHidden] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(`admin-table-columns:${tableId}`) || '[]')
@@ -24,10 +24,12 @@ export default function AdminTable({ tableId, records = [], bulkActions = [], on
   const [results, setResults] = useState(null)
   const [reason, setReason] = useState('')
   const [exporting, setExporting] = useState(false)
-  const scope = JSON.stringify([scopeKey, records.map((row) => String(row._id))])
+  const scope = JSON.stringify([scopeKey, (selectionScopeRows || records).map((row) => String(row._id))])
   if (selection.scope !== scope) setSelection({ scope, ids: [] })
   const selected = selection.scope === scope ? selection.ids : []
-  const selectedRecords = records.filter((record) => selected.includes(String(record._id)))
+  const recordIds = new Set(records.map(record => String(record._id)))
+  const selectedIds = new Set(selected)
+  const selectedRecords = records.filter((record) => selectedIds.has(String(record._id)))
   const selectable = records.length > 0
   const sections = Children.toArray(children)
   const head = sections.find((section) => section.type === 'thead')
@@ -36,9 +38,19 @@ export default function AdminTable({ tableId, records = [], bulkActions = [], on
   const optional = columns.map((column, index) => ({ index, label: textContent(column) })).filter(({ index }) => index !== 0 && index !== columns.length - 1)
   const hiddenColumns = hidden.filter((index) => optional.some((column) => column.index === index))
   const select = (ids) => setSelection({ scope, ids })
+  const actions = bulkActions.map(action => {
+    const rows = action.eligible ? selectedRecords.filter(action.eligible) : selectedRecords
+    return {
+      ...action,
+      records: rows,
+      label: action.selectionLabel?.(rows.length, selectedRecords.length) ?? action.label,
+      confirmation: action.confirmationText?.(rows.length, selectedRecords.length),
+    }
+  })
   const openAction = (action) => {
+    if (!action.records.length || disabled || busy) return
     setReason('')
-    setPendingAction({ ...action, records: selectedRecords })
+    setPendingAction(action)
   }
   const setColumn = (index, show) => {
     const next = show ? hidden.filter((value) => value !== index) : [...hidden, index]
@@ -52,10 +64,13 @@ export default function AdminTable({ tableId, records = [], bulkActions = [], on
     const report = []
     // Sequential requests preserve existing per-record authorization, auditing and rate limits.
     if (runBatch) {
-      try {
-        report.push(...await runBatch(pendingAction.records, pendingAction.key, reason.trim()))
-      } catch (error) {
-        report.push(...pendingAction.records.map((record) => ({ id: String(record._id), name: record.title || record.name || String(record._id), success: false, message: error.message })))
+      for (let offset = 0; offset < pendingAction.records.length; offset += 15) {
+        const batch = pendingAction.records.slice(offset, offset + 15)
+        try {
+          report.push(...await runBatch(batch, pendingAction.key, reason.trim()))
+        } catch (error) {
+          report.push(...batch.map((record) => ({ id: String(record._id), name: record.title || record.name || String(record._id), success: false, message: error.message })))
+        }
       }
     } else for (const record of pendingAction.records) {
       try {
@@ -81,11 +96,11 @@ export default function AdminTable({ tableId, records = [], bulkActions = [], on
       return cloneElement(row, {}, cells.map((cell) => cloneElement(cell, { colSpan: columns.length - hiddenColumns.length + (selectable ? 1 : 0) })))
     }
     const id = String(row.key)
-    const canSelect = records.some((record) => String(record._id) === id)
+    const canSelect = recordIds.has(id)
     return cloneElement(row, {}, [
       selectable && (header
         ? <th className="admin-table-check-cell" key="selection"><input type="checkbox" aria-label="Chọn tất cả dòng trên trang hiện tại" disabled={busy || disabled} checked={selected.length === records.length} ref={(element) => { if (element) element.indeterminate = selected.length > 0 && selected.length < records.length }} onChange={(event) => select(event.target.checked ? records.map((record) => String(record._id)) : [])} /></th>
-        : <td className="admin-table-check-cell" key="selection" onClick={(event) => event.stopPropagation()}>{canSelect && <input type="checkbox" aria-label={`Chọn bản ghi ${id}`} disabled={busy || disabled} checked={selected.includes(id)} onChange={(event) => select(event.target.checked ? [...selected, id] : selected.filter((value) => value !== id))} />}</td>),
+        : <td className="admin-table-check-cell" key="selection" onClick={(event) => event.stopPropagation()}>{canSelect && <input type="checkbox" aria-label={`Chọn bản ghi ${id}`} disabled={busy || disabled} checked={selectedIds.has(id)} onChange={(event) => select(event.target.checked ? [...selected, id] : selected.filter((value) => value !== id))} />}</td>),
       ...cells.map((cell, index) => isValidElement(cell) ? cloneElement(cell, { hidden: hiddenColumns.includes(index), style: hiddenColumns.includes(index) ? { ...cell.props.style, display: 'none' } : cell.props.style }) : cell),
     ])
   }
@@ -112,9 +127,9 @@ export default function AdminTable({ tableId, records = [], bulkActions = [], on
   return (
     <div className="admin-table-container">
       <div className="admin-table-toolbar">
-        <span role="status">{selected.length ? `Đã chọn ${selected.length} / ${records.length} dòng trên trang` : `${records.length} dòng trên trang`}</span>
+        <span role="status">{selected.length ? `Đã chọn ${selected.length} / ` : ''}{records.length} dòng {selectionScopeRows ? 'đã tải' : 'trên trang'}</span>
         {selected.length > 0 && <button type="button" disabled={busy} onClick={() => select([])}>Bỏ chọn</button>}
-        {bulkActions.map((action) => <button type="button" key={action.key} disabled={!selected.length || busy || disabled} className={action.danger ? 'is-danger' : ''} onClick={() => openAction(action)}><span className="material-symbols-outlined" aria-hidden="true">{action.icon || 'checklist'}</span>{action.label}</button>)}
+        {actions.map((action) => <button type="button" key={action.key} disabled={!action.records.length || busy || disabled} className={action.danger ? 'is-danger' : ''} onClick={() => openAction(action)}><span className="material-symbols-outlined" aria-hidden="true">{action.icon || 'checklist'}</span>{action.label}</button>)}
         <div className="admin-table-toolbar-end">
           <AdminKeyboardShortcuts actions={[
             { key: 'f', label: 'Tìm kiếm trong danh sách', run: () => document.querySelector('main [data-admin-search]')?.focus() },
@@ -126,15 +141,15 @@ export default function AdminTable({ tableId, records = [], bulkActions = [], on
               const dialog = form?.closest('[role="dialog"]')
               if (dialog && !dialog.querySelector('[type="submit"]:disabled')) form.requestSubmit()
             } }] : []),
-            ...(bulkActions.some((action) => action.key === 'delete') ? [{ key: 'd', label: 'Yêu cầu xóa các dòng đã chọn', disabled: disabled || busy || !selectedRecords.length, run: () => openAction(bulkActions.find((action) => action.key === 'delete')) }] : []),
+            ...(actions.some((action) => action.key === 'delete') ? [{ key: 'd', label: 'Yêu cầu xóa các dòng đã chọn', disabled: disabled || busy || !selectedRecords.length, run: () => openAction(actions.find((action) => action.key === 'delete')) }] : []),
           ]} />
-          {exportRows && <details><summary><span className="material-symbols-outlined" aria-hidden="true">download</span>Xuất dữ liệu</summary><div className="admin-table-popover">{exportFormats.map((format) => <button type="button" key={format} disabled={!exportData.length || busy || disabled || exporting} onClick={() => exportSelection(format)}>{format.toUpperCase()} · {selected.length ? 'Dòng đã chọn' : 'Trang hiện tại'}</button>)}</div></details>}
+          {exportRows && <details><summary><span className="material-symbols-outlined" aria-hidden="true">download</span>Xuất dữ liệu</summary><div className="admin-table-popover">{exportFormats.map((format) => <button type="button" key={format} disabled={!exportData.length || busy || disabled || exporting} onClick={() => exportSelection(format)}>{format.toUpperCase()} · {selected.length ? 'Dòng đã chọn' : selectionScopeRows ? 'Dòng đã tải' : 'Trang hiện tại'}</button>)}</div></details>}
           <details><summary><span className="material-symbols-outlined" aria-hidden="true">view_column</span>Cột hiển thị</summary><div className="admin-table-popover">{optional.map(({ index, label }) => <label key={index}><input type="checkbox" checked={!hiddenColumns.includes(index)} onChange={(event) => setColumn(index, event.target.checked)} />{label}</label>)}<button type="button" onClick={() => { setHidden([]); try { localStorage.removeItem(`admin-table-columns:${tableId}`) } catch { /* Storage may be disabled. */ } }}>Khôi phục cột mặc định</button></div></details>
         </div>
       </div>
       <div className="admin-table-scroll"><table {...props}>{sections.map(transformSection)}</table></div>
       <AdminConfirmDialog open={Boolean(pendingAction)} onClose={() => { if (!busy) setPendingAction(null) }} onConfirm={executeBulk} confirming={busy} confirmDisabled={pendingAction?.reasonRequired && !reason.trim()} title={pendingAction?.label || ''} tone={pendingAction?.danger ? 'danger' : 'primary'}>
-        <p className="mb-3 text-sm text-slate-600">Xác nhận {pendingAction?.label?.toLowerCase()} cho {pendingAction?.records?.length || 0} bản ghi? {pendingAction?.description || 'Mỗi bản ghi vẫn được kiểm tra quyền và điều kiện trên máy chủ.'}</p>
+        <p className="mb-3 text-sm text-slate-600">{pendingAction?.confirmation ?? <>Xác nhận {pendingAction?.label?.toLowerCase()} cho {pendingAction?.records?.length || 0} bản ghi? {pendingAction?.description || 'Mỗi bản ghi vẫn được kiểm tra quyền và điều kiện trên máy chủ.'}</>}</p>
         {pendingAction?.reasonRequired && <label className="block text-sm">Lý do chặn tin (bắt buộc)<textarea className="mt-2 w-full rounded-md border border-slate-300 p-2 text-sm" value={reason} maxLength={500} disabled={busy} onChange={(event) => setReason(event.target.value)} /></label>}
       </AdminConfirmDialog>
       <AdminModal open={Boolean(results)} onClose={() => setResults(null)} title="Kết quả xử lý" size="md">

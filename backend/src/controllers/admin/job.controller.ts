@@ -22,6 +22,7 @@ export const getAdminJobsController = async (req: Request, res: Response) => {
     status,
     moderationStatus,
     keyword,
+    sort: req.query.sort as string | undefined,
     page,
     limit
   })
@@ -32,6 +33,8 @@ export const getAdminJobsController = async (req: Request, res: Response) => {
       jobs: result.jobs.map((job) => ({
         _id: job._id,
         title: job.title,
+        view_count: job.view_count,
+        applications_count: job.applications_count,
         category_names: job.category_names || [],
         location: job.location,
         job_type: job.job_type,

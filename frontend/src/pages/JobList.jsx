@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import JobPagination from '../components/JobPagination.jsx'
+import ListSizeControl from '../components/ListSizeControl.jsx'
+import useScrollList from '../hooks/useScrollList.js'
 import { Link } from 'react-router-dom'
 import DashboardSidebar from '../components/DashboardSidebar.jsx'
 import CandidateDashboardHeader from '../components/CandidateDashboardHeader.jsx'
@@ -263,6 +265,8 @@ export default function JobList() {
   const [withdrawingId, setWithdrawingId] = useState('')
 
   const [page, setPage] = useState(1)
+  const [size, setSize] = useState(10)
+  const limit = size === 'all' ? 20 : size
   const [revision, setRevision] = useState(0)
   const [pagination, setPagination] = useState({ total: 0, total_pages: 1 })
   const [stats, setStats] = useState({ total: 0, pending: 0, accepted: 0, interviews: 0 })
@@ -274,7 +278,7 @@ export default function JobList() {
     const timer = window.setTimeout(async () => {
       try {
         const result = await loadAppliedJobs({
-          page, limit: 10, withPagination: true, noCache: true, keyword,
+          page, limit, withPagination: true, noCache: true, keyword,
           status: status === 'all' ? undefined : status,
           days: timeRange === 'all' ? undefined : timeRange,
           salary: salaryRange === 'all' ? undefined : salaryRange,
@@ -296,7 +300,12 @@ export default function JobList() {
       }
     }, keyword.trim() ? 250 : 0)
     return () => { active = false; window.clearTimeout(timer) }
-  }, [page, status, keyword, timeRange, salaryRange, revision])
+  }, [page, limit, status, keyword, timeRange, salaryRange, revision])
+
+  const more = useScrollList({ enabled:size === 'all' && !isLoading && !error, rows:jobs, pagination,
+    scope:JSON.stringify([status,keyword,timeRange,salaryRange,revision]), loadPage:async next =>
+      (await loadAppliedJobs({ page:next, limit, withPagination:true, noCache:true, keyword, status:status === 'all' ? undefined : status,
+        days:timeRange === 'all' ? undefined : timeRange, salary:salaryRange === 'all' ? undefined : salaryRange })).jobs })
 
   const handleWithdraw = async (job) => {
     setWithdrawingId(job.id)
@@ -360,7 +369,7 @@ export default function JobList() {
             {isLoading ? (
               <div className="job-list-empty" role="status">Đang tải danh sách ứng tuyển...</div>
             ) : jobs.length ? (
-              jobs.map((job) => (
+              more.rows.map((job) => (
                 <AppliedJobCard key={job.applicationId || job.id} job={job} onWithdraw={handleWithdraw} isWithdrawing={withdrawingId === job.id} />
               ))
             ) : error ? null : (
@@ -377,7 +386,8 @@ export default function JobList() {
             )}
           </section>
 
-          {!error && pagination.total_pages > 1 && <JobPagination page={page} totalPages={pagination.total_pages} isBusy={isLoading} onPageChange={setPage} label="Phân trang đơn ứng tuyển" />}
+          <ListSizeControl value={size} more={more} sizes={[10,15,20]} unit="đơn" onChange={v=>{setSize(v);setPage(1)}} />
+          {size !== 'all' && !error && pagination.total_pages > 1 && <JobPagination page={page} totalPages={pagination.total_pages} isBusy={isLoading} onPageChange={setPage} label="Phân trang đơn ứng tuyển" />}
           <aside className="job-list-guidance" aria-labelledby="job-list-guidance-title">
             <span className="material-symbols-outlined" aria-hidden="true">lightbulb</span>
             <div>

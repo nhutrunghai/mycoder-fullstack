@@ -1,7 +1,6 @@
 import databaseService from '~/configs/database.config'
 import { ObjectId } from 'mongodb'
-import Company from '~/models/schema/client/companies.schema'
-import uploadThingProvider from '~/providers/uploadthing.provider'
+import Company, { CompanyDetails } from '~/models/schema/client/companies.schema'
 
 export type PublicCompanyDetail = {
   _id: ObjectId
@@ -14,11 +13,41 @@ export type PublicCompanyDetail = {
 }
 
 class CompanyService {
+  async getOverview(companyId: ObjectId) {
+    const now = new Date()
+    const cutoff = new Date(now.getTime() - 30 * 86400000)
+    const open = { company_id: companyId, status: 'open' as const, moderation_status: 'active' as const, expired_at: { $gt: now }, published_at: { $ne: null } }
+    const [jobs, totalJobs, openJobs, [applications]] = await Promise.all([
+      databaseService.jobs.aggregate([
+        { $match: open }, { $sort: { published_at: -1, _id: -1 } }, { $limit: 3 },
+        { $lookup: { from: databaseService.jobApplications.collectionName, localField: '_id', foreignField: 'job_id', as: 'counts',
+          pipeline: [{ $match: { company_id: companyId } }, { $group: { _id: null, total: { $sum: 1 }, interviewing: { $sum: { $cond: [{ $eq: ['$status', 'interviewing'] }, 1, 0] } } } }] } },
+        { $project: { title: 1, location: 1, job_type: 1, total: { $ifNull: [{ $first: '$counts.total' }, 0] }, interviewing: { $ifNull: [{ $first: '$counts.interviewing' }, 0] } } }
+      ]).toArray(),
+      databaseService.jobs.countDocuments({ company_id: companyId }),
+      databaseService.jobs.aggregate([{ $match: open }, { $count: 'value' }]).toArray(),
+      databaseService.jobApplications.aggregate([
+        { $match: { company_id: companyId } },
+        { $facet: {
+          stats: [{ $group: { _id: null, totalApplications: { $sum: 1 },
+            newApplications: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'submitted'] }, { $gte: ['$applied_at', cutoff] }] }, 1, 0] } },
+            interviewing: { $sum: { $cond: [{ $eq: ['$status', 'interviewing'] }, 1, 0] } } } }],
+          recent: [{ $sort: { updated_at: -1, applied_at: -1, _id: -1 } }, { $limit: 5 },
+            { $lookup: { from: databaseService.jobs.collectionName, localField: 'job_id', foreignField: '_id', as: 'job', pipeline: [{ $match: { company_id: companyId } }, { $project: { title: 1 } }] } },
+            { $project: { status: 1, applied_at: 1, updated_at: 1, 'resume_snapshot.full_name': 1, job: { $first: '$job' } } }]
+        } }
+      ]).toArray()
+    ])
+    const counts = applications?.stats[0]
+    return { jobs, recent: applications?.recent ?? [], stats: { totalJobs, openJobs: openJobs[0]?.value ?? 0,
+      totalApplications: counts?.totalApplications ?? 0, newApplications: counts?.newApplications ?? 0, interviewing: counts?.interviewing ?? 0 } }
+  }
+
   async createCompany(data: Company) {
     return databaseService.companies.insertOne(data)
   }
 
-  async updateCompany(company: Company, data: Partial<Pick<Company, 'company_name' | 'logo' | 'website' | 'address' | 'description'>>) {
+  async updateCompany(company: Company, data: Partial<Pick<Company, 'company_name' | 'logo' | 'website' | 'address' | 'description'>> & CompanyDetails) {
     return databaseService.companies.findOneAndUpdate(
       { _id: company._id, user_id: company.user_id },
       {
@@ -30,25 +59,6 @@ class CompanyService {
       },
       { returnDocument: 'after' }
     )
-  }
-
-  async updateLogo(company: Company, payload: { logo: string; logo_file_key: string }) {
-    const oldLogoFileKey = company.logo_file_key
-
-    await databaseService.companies.updateOne(
-      { _id: company._id },
-      {
-        $set: {
-          logo: payload.logo,
-          logo_file_key: payload.logo_file_key,
-          updated_at: new Date()
-        }
-      }
-    )
-
-    if (oldLogoFileKey && oldLogoFileKey !== payload.logo_file_key) {
-      await uploadThingProvider.deleteFile(oldLogoFileKey)
-    }
   }
 
   async getPublicCompanyDetail(companyId: string): Promise<PublicCompanyDetail | null> {

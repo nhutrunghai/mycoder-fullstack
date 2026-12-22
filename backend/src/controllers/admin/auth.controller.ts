@@ -41,6 +41,9 @@ export const adminLoginController = async (req: Request<any, any, AdminLoginRqTy
     maxAge: env.ADMIN_SESSION_TTL * 1000,
     path: '/api/v1/admin'
   })
+  // The admin session secret stays scoped to /admin; analytics needs only an opt-out marker.
+  res.cookie('job_view_admin', '1', { path: '/api/v1/jobs', httpOnly: true, secure: env.ADMIN_COOKIE_SECURE,
+    sameSite: env.ADMIN_COOKIE_SAME_SITE, maxAge: env.ADMIN_SESSION_TTL * 1000 })
 
   return res.status(StatusCodes.OK).json({
     status: 'success',
@@ -81,6 +84,7 @@ export const adminLogoutController = async (req: Request, res: Response) => {
     sameSite: env.ADMIN_COOKIE_SAME_SITE,
     path: '/api/v1/admin'
   })
+  res.clearCookie('job_view_admin', { path: '/api/v1/jobs' })
 
   return res.status(StatusCodes.OK).json({
     status: 'success',

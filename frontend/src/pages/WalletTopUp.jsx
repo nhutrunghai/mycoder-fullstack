@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import ListSizeControl from '../components/ListSizeControl.jsx'
+import useScrollList from '../hooks/useScrollList.js'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import DashboardSidebar from '../components/DashboardSidebar.jsx'
 import CandidateDashboardHeader from '../components/CandidateDashboardHeader.jsx'
@@ -147,23 +149,28 @@ export default function WalletTopUp({ embedded = false }) {
     queryKey: queryKeys.wallet.details,
     queryFn: getWallet,
   })
+  const [transactionSize, setTransactionSize] = useState(8)
+  const transactionLimit = transactionSize === 'all' ? 20 : transactionSize
   const transactionsQuery = useQuery({
-    queryKey: queryKeys.wallet.transactions({ page: transactionPage, limit: 8 }),
-    queryFn: () => getWalletTransactions({ page: transactionPage, limit: 8 }),
+    queryKey: queryKeys.wallet.transactions({ page: transactionPage, limit: transactionLimit }),
+    queryFn: () => getWalletTransactions({ page: transactionPage, limit: transactionLimit }),
   })
   const createOrderMutation = useMutation({
     mutationFn: createTopUpOrder,
   })
-  const transactions = transactionsQuery.data?.transactions || []
   const wallet = walletQuery.data || null
   const pendingAmount = order?.status === 'pending' ? Number(order.amount || payment?.amount || 0) : 0
   const pagination = transactionsQuery.data?.pagination || {
     page: transactionPage,
-    limit: 8,
+    limit: transactionLimit,
     total: 0,
     total_pages: 1,
   }
   const loading = transactionsQuery.isPending || transactionsQuery.isFetching
+  const more = useScrollList({ enabled:transactionSize === 'all' && !loading && !transactionsQuery.isError,
+    rows:transactionsQuery.data?.transactions || [], pagination, scope:transactionsQuery.dataUpdatedAt,
+    loadPage:async page => (await getWalletTransactions({page,limit:transactionLimit})).transactions })
+  const transactions = more.rows
   const creating = createOrderMutation.isPending
 
   useEffect(() => {
@@ -181,9 +188,9 @@ export default function WalletTopUp({ embedded = false }) {
     if (page !== transactionPage) setTransactionPage(page)
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.wallet.details }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.wallet.transactions({ page, limit: 8 }) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.wallet.transactions({ page, limit: transactionLimit }) }),
     ])
-  }, [queryClient, transactionPage])
+  }, [queryClient, transactionPage, transactionLimit])
 
   const checkOrderStatus = useCallback(async ({ silent = false } = {}) => {
     if (!orderCode) return null
@@ -580,6 +587,7 @@ export default function WalletTopUp({ embedded = false }) {
           </div>
 
           <div className="wallet-history-pagination">
+            {transactionSize === 'all' ? <p>Đã tải {transactions.length} / {pagination.total} giao dịch</p> : <>
             <p>{'Trang'} {pagination.page || 1}/{pagination.total_pages || 1}</p>
             <div>
               <button
@@ -596,7 +604,8 @@ export default function WalletTopUp({ embedded = false }) {
               >
                 {'Sau'}
               </button>
-            </div>
+            </div></>}
+            <ListSizeControl value={transactionSize} sizes={[8,15,20]} unit="giao dịch" more={more} onChange={v=>{setTransactionSize(v);setTransactionPage(1)}} />
           </div>
         </section>
         </div>

@@ -178,7 +178,7 @@ function DashboardHomeLink({ collapsed = false }) {
   )
 }
 
-export default function DashboardSidebar({ activeKey, collapsed = false, onToggleCollapse }) {
+export default function DashboardSidebar({ activeKey, collapsed = false, onToggleCollapse, badges }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const { profile } = useCurrentUser()
@@ -232,10 +232,10 @@ export default function DashboardSidebar({ activeKey, collapsed = false, onToggl
         items: section.items.map((item) =>
           item.key === 'notifications'
             ? { ...item, badge: unreadCount > 0 ? String(unreadCount) : '' }
-            : item
+            : badges?.[item.key] ? { ...item, badge: badges[item.key] } : item
         ),
       })),
-    [baseSections, unreadCount]
+    [baseSections, unreadCount, badges]
   )
 
   const renderNavigation = (isCollapsed = false) => (

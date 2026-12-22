@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
+import ListSizeControl from '../components/ListSizeControl.jsx'
+import useScrollList from '../hooks/useScrollList.js'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import PublicHeader from '../components/layout/PublicHeader.jsx'
@@ -193,6 +195,8 @@ export default function CompanyProfile() {
   const routeLocation = useLocation()
   const [searchParams] = useSearchParams()
   const pageValue = Number(searchParams.get('page') || 1)
+  const [size, setSize] = useState(8)
+  const limit = size === 'all' ? 20 : size
   const page = Number.isSafeInteger(pageValue) && pageValue > 0 ? pageValue : 1
   const keyword = (searchParams.get('q') || '').trim().slice(0, 100)
   const location = (searchParams.get('location') || '').trim().slice(0, 200)
@@ -204,8 +208,10 @@ export default function CompanyProfile() {
   const [savingId, setSavingId] = useState('')
   const [favoriteMessage, setFavoriteMessage] = useState('')
   const profileQuery = useQuery({
-    queryKey: ['company', 'public', id, page, keyword, location, categoryId],
-    queryFn: () => loadPublicCompany(id, { page, q: keyword, location, categoryId }),
+    queryKey: ['company', 'public', id, page, keyword, location, categoryId, limit],
+    queryFn: () => loadPublicCompany(id, { page, limit, q: keyword, location, categoryId }),
+    refetchOnWindowFocus: 'always',
+    refetchOnMount: 'always',
     retry: (failureCount, error) => error.status !== 404 && failureCount < 1,
     placeholderData: (previous) => previous?.company.id === id ? previous : undefined,
   })
@@ -213,6 +219,8 @@ export default function CompanyProfile() {
   const jobs = profileQuery.data?.jobs || []
   const pagination = profileQuery.data?.pagination
   const activeTab = routeLocation.hash === '#company-jobs' ? 'jobs' : 'overview'
+  const more = useScrollList({ enabled:size === 'all' && activeTab === 'jobs' && !profileQuery.isFetching && !profileQuery.isError, rows:jobs, pagination,
+    scope:JSON.stringify([id,keyword,location,categoryId]), loadPage:async next => (await loadPublicCompany(id,{page:next,limit,q:keyword,location,categoryId})).jobs })
   const isChangingFilters = profileQuery.isPlaceholderData &&
     (profileQuery.data?.filters?.q !== keyword ||
       profileQuery.data?.filters?.location !== location ||
@@ -310,7 +318,7 @@ export default function CompanyProfile() {
               </nav>
             </div>
             <section className="company-profile-intro" aria-labelledby="company-name">
-              <div className="company-profile-cover" aria-hidden="true" />
+              <div className="company-profile-cover" aria-hidden="true">{company.cover && <img src={company.cover} alt="" />}</div>
               <div className="company-profile-container company-profile-header-wrap">
                 <div className="company-profile-header-card">
                   <div className="company-profile-identity">
@@ -340,11 +348,14 @@ export default function CompanyProfile() {
                     <section className="company-profile-overview-panel">
                       <CompanyAbout key={`${company.id}-${company.description}`} description={company.description} />
                       <dl className="company-profile-overview-facts">
+                        {[[company.industry, 'Lĩnh vực'], [company.size, 'Quy mô'], [company.founded, 'Thành lập']].filter(([value]) => value).map(([value, label]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
                         <div><dt>Vị trí đang tuyển</dt><dd>{totalJobs}</dd></div>
                         <div><dt>Địa điểm tuyển dụng</dt><dd>{profileQuery.data.locations.length}</dd></div>
                         {company.verified && <div><dt>Trạng thái hồ sơ</dt><dd>Đã xác minh</dd></div>}
                       </dl>
                     </section>
+                    {company.offices?.length > 0 && <section className="company-profile-overview-panel"><h2>Văn phòng làm việc</h2><ul>{[company.address, ...company.offices].filter(Boolean).map((office, i) => <li key={i}>{office}</li>)}</ul></section>}
+                    {company.gallery?.length > 0 && <section className="company-profile-overview-panel"><h2>Hình ảnh văn phòng & Văn hóa</h2><div className="company-public-gallery">{company.gallery.map((photo, i) => <a key={photo.url} href={photo.url} target="_blank" rel="noopener noreferrer"><img src={photo.url} alt={`Không gian làm việc ${i + 1}`} loading="lazy" /></a>)}</div></section>}
                     <section className="company-profile-overview-jobs" aria-labelledby="company-overview-jobs-title">
                       <div className="company-profile-jobs-heading">
                         <h2 id="company-overview-jobs-title">Tin tuyển dụng <span>{totalJobs}</span></h2>
@@ -392,7 +403,7 @@ export default function CompanyProfile() {
                         {favoriteMessage && <p className="company-profile-favorite-feedback" role="status">{favoriteMessage}</p>}
                         {isChangingFilters ? <div className="company-profile-results-loading" role="status">Đang tìm việc làm phù hợp...</div> : jobs.length ? (
                           <div className={`company-profile-job-list${profileQuery.isPlaceholderData ? ' is-loading' : ''}`}>
-                            {jobs.map((job) => <CompanyJob key={job.id} job={job} company={company} isFavorite={favoriteIds.has(job.id)} onFavorite={handleFavorite} isSaving={Boolean(savingId)} />)}
+                            {more.rows.map((job) => <CompanyJob key={job.id} job={job} company={company} isFavorite={favoriteIds.has(job.id)} onFavorite={handleFavorite} isSaving={Boolean(savingId)} />)}
                           </div>
                         ) : (
                           <div className="company-profile-empty">
@@ -402,7 +413,8 @@ export default function CompanyProfile() {
                             {filtered ? <button type="button" onClick={() => updateFilters('', '')}>Xóa bộ lọc</button> : pagination?.total > 0 && <button type="button" onClick={() => selectPage(1)}>Về trang đầu</button>}
                           </div>
                         )}
-                        {!isChangingFilters && pagination?.total_pages > 1 && (
+                        <ListSizeControl value={size} sizes={[8,15,20]} unit="tin" more={more} onChange={v=>{setSize(v);selectPage(1)}} />
+                        {size !== 'all' && !isChangingFilters && pagination?.total_pages > 1 && (
                           <nav className="company-profile-pagination" aria-label="Phân trang việc làm">
                             <button type="button" aria-label="Trang trước" title="Trang trước" disabled={page <= 1 || profileQuery.isFetching} onClick={() => selectPage(page - 1)}><Icon>chevron_left</Icon></button>
                             <span>Trang {pagination.page} / {pagination.total_pages}</span>

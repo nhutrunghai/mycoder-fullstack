@@ -6,6 +6,7 @@ import PublicFooter from '../components/layout/PublicFooter.jsx'
 import PublicJobSlogan from '../components/PublicJobSlogan.jsx'
 import PublicJobListCard from '../components/PublicJobListCard.jsx'
 import JobPagination from '../components/JobPagination.jsx'
+import ListSizeControl from '../components/ListSizeControl.jsx'
 import useActiveHomePromotions from '../components/home/useActiveHomePromotions.js'
 import useCurrentUser from '../hooks/useCurrentUser.js'
 import { useFavoriteStore } from '../stores/useFavoriteStore.js'
@@ -38,6 +39,7 @@ export default function Favorites() {
   const [pendingId, setPendingId] = useState('')
   const [actionError, setActionError] = useState('')
   const [page, setPage] = useState(1)
+  const [size, setSize] = useState(PAGE_SIZE)
   const listRef = useRef(null)
   const ownerId = String(session.profile?.id || session.profile?._id || '')
   const queryKey = ['favorites', ownerId]
@@ -55,9 +57,9 @@ export default function Favorites() {
   })
   const { data: promotions } = useActiveHomePromotions()
   const jobs = favorites.data || []
-  const totalPages = Math.max(1, Math.ceil(jobs.length / PAGE_SIZE))
+  const totalPages = size === 'all' ? 1 : Math.max(1, Math.ceil(jobs.length / size))
   const currentPage = Math.min(page, totalPages)
-  const visibleJobs = jobs.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  const visibleJobs = size === 'all' ? jobs : jobs.slice((currentPage - 1) * size, currentPage * size)
   const relatedJobs = [...new Map((similar.data?.pages.flatMap((item) => item.jobs) || [])
     .filter((job) => !favoriteIds.has(job.id))
     .map((job) => [job.id, job])).values()]
@@ -105,6 +107,7 @@ export default function Favorites() {
                       <Link to="/search-jobs">Khám phá việc làm <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span></Link>
                     </div>
                   )}
+                  <ListSizeControl value={size} sizes={[8,15,20]} unit="việc" onChange={value => {setSize(value);setPage(1)}} />
                   {totalPages > 1 && <JobPagination page={currentPage} totalPages={totalPages} label="Phân trang việc làm đã lưu"
                     onPageChange={(next) => {
                       setPage(next)

@@ -2,7 +2,7 @@
 import { StatusCodes } from 'http-status-codes'
 import { ObjectId } from 'mongodb'
 import databaseService from '~/configs/database.config'
-import { JobApplicationStatus, NotificationType } from '~/constants/enums'
+import { JobApplicationStatus, JobLevel, NotificationType } from '~/constants/enums'
 import UserMessages from '~/constants/messages/index'
 import {
   ApplyJobLocals,
@@ -197,8 +197,9 @@ export const listCompanyApplicationsController = async (req: Request, res: Respo
     Number(req.query.page || 1),
     Number(req.query.limit || 10),
     String(req.query.keyword || '').trim(),
-    req.query.status as JobApplicationStatus | undefined,
-    req.query.job_id as string | undefined
+    req.query.status as JobApplicationStatus | 'ended' | undefined,
+    req.query.job_id as string | undefined,
+    req.query.level as JobLevel | undefined
   )
   return res.json({ status: 'success', data })
 }

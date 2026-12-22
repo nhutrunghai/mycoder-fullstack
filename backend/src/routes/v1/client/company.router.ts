@@ -1,8 +1,9 @@
-import { Router } from 'express'
+import { raw, Router } from 'express'
+import { companyMediaController } from '~/controllers/client/company-media.controller'
 import {
   createCompanyController,
   getCompanyMeController,
-  updateCompanyLogoController,
+  getCompanyOverviewController,
   updateCompanyController
 } from '~/controllers/client/company.controller'
 import {
@@ -38,7 +39,7 @@ import { loadCompanyJob, requireCompanyJob } from '~/middlewares/client/job.midd
 import { isVerifiedCompany } from '~/middlewares/client/verification.middleware'
 import { paymentLimiter, writeLimiter } from '~/middlewares/common/rate-limit.middleware'
 import validate from '~/middlewares/common/validator.middleware'
-import { createCompanyValidator, updateCompanyLogoValidator, updateCompanyValidator } from '~/validators/client/company.validator'
+import { createCompanyValidator, updateCompanyValidator } from '~/validators/client/company.validator'
 import {
   getCompanyApplicationDetailValidator,
   getCompanyJobApplicationsValidator,
@@ -66,9 +67,11 @@ companyRouter.get('/', (req, res) => {
   res.json({ message: 'Company route' })
 })
 companyRouter.get('/me', loadCompany, requireCompany, getCompanyMeController)
+companyRouter.post('/media/:kind', loadCompany, requireCompany, writeLimiter, raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '4mb' }), companyMediaController)
+companyRouter.delete('/media/:kind', loadCompany, requireCompany, writeLimiter, companyMediaController)
+companyRouter.get('/overview', loadCompany, requireCompany, isVerifiedCompany, getCompanyOverviewController)
 companyRouter.post('/', writeLimiter, validate(createCompanyValidator), checkCompany, createCompanyController)
 companyRouter.patch('/', loadCompany, requireCompany, writeLimiter, validate(updateCompanyValidator), updateCompanyController)
-companyRouter.patch('/logo', loadCompany, requireCompany, writeLimiter, validate(updateCompanyLogoValidator), updateCompanyLogoController)
 companyRouter.get(
   '/job-promotions/plans',
   loadCompany,

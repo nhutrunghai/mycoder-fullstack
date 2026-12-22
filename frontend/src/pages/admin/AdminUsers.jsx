@@ -1,3 +1,5 @@
+import ListFooter from '../../components/ListFooter.jsx'
+import useScrollList from '../../hooks/useScrollList.js'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams, useLocation } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout.jsx'
@@ -110,6 +112,8 @@ export default function AdminUsers() {
   const [filterUser, setFilterUser] = useState(location.state?.userPreview || null)
   const [role, setRole] = useState('')
   const [status, setStatus] = useState('')
+  const [listSize, setListSize] = useState(10)
+  const requestLimit = listSize === 'all' ? 25 : listSize
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, total_pages: 1 })
   const [tableVersion, setTableVersion] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -177,7 +181,7 @@ export default function AdminUsers() {
       setLoading(true)
       getAdminUsers({
         page: pagination.page,
-        limit: pagination.limit,
+        limit: requestLimit,
         keyword: keyword || undefined,
         role: role === '' ? undefined : Number(role),
         status: status === '' ? undefined : Number(status),
@@ -203,7 +207,7 @@ export default function AdminUsers() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [keyword, role, status, urlUserId, pagination.page, pagination.limit, tableVersion])
+  }, [keyword, role, status, urlUserId, pagination.page, requestLimit, tableVersion])
 
   useEffect(() => {
     setPagination((current) => ({ ...current, page: 1 }))
@@ -379,8 +383,21 @@ export default function AdminUsers() {
     currentAdmin?._id && selectedUser?._id && String(currentAdmin._id) === String(selectedUser._id)
   )
 
-  const canGoPrev = Number(pagination.page) > 1
-  const canGoNext = Number(pagination.page) < Number(pagination.total_pages || 1)
+
+  const scrollList = useScrollList({ enabled: listSize === 'all' && !loading && pagination.page === 1 && pagination.limit === requestLimit,
+    rows: users, pagination, scope: JSON.stringify([keyword,role,status,urlUserId,tableVersion]),
+    loadPage: async nextPage => {
+      const data = await getAdminUsers({
+        page: nextPage,
+        limit: requestLimit,
+        keyword: keyword || undefined,
+        role: role === '' ? undefined : Number(role),
+        status: status === '' ? undefined : Number(status),
+        userId: urlUserId || undefined,
+      })
+      return data?.users || data?.data?.users || []
+    },
+  })
 
   return (
     <AdminLayout
@@ -500,7 +517,7 @@ export default function AdminUsers() {
 
       {/* Users Table */}
       <section className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
-        <AdminTable tableId="users" records={users} disabled={loading || !currentAdmin?._id} scopeKey={[pagination.page, keyword, role, status, urlUserId]} onBulkComplete={() => setTableVersion((version) => version + 1)}
+        <AdminTable tableId="users" records={scrollList.rows} selectionScopeRows={listSize === 'all' ? users : undefined} disabled={loading || !currentAdmin?._id} scopeKey={[pagination.page, keyword, role, status, urlUserId]} onBulkComplete={() => setTableVersion((version) => version + 1)}
           onView={(row) => handleOpenDetail(row._id)}
           bulkActions={[1, 0].map((next) => ({
             key: String(next), label: next ? 'Khóa tài khoản' : 'Mở khóa', danger: Boolean(next),
@@ -512,7 +529,7 @@ export default function AdminUsers() {
           }))} className="w-full text-left text-xs">
           <thead className="bg-slate-50 text-slate-500"><tr>{['Người dùng', 'Vai trò', 'Trạng thái', 'Cập nhật', 'Thao tác'].map((label) => <th key={label} className="px-4 py-3">{label}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-100">
-        {users.map((user) => {
+        {scrollList.rows.map((user) => {
           const isRowSelf = currentAdmin?._id && String(currentAdmin._id) === String(user._id)
 
           return (
@@ -582,30 +599,8 @@ export default function AdminUsers() {
           </div>
         )}
 
-        {/* Pagination Footer */}
-        <div className="flex flex-col gap-2 border-t border-slate-100 bg-slate-50/50 px-4 py-3 text-xs font-medium text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-          <span>
-            Trang {pagination.page || 1}/{pagination.total_pages || 1} · Tổng {pagination.total || users.length} người dùng
-          </span>
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-            <button
-              type="button"
-              disabled={!canGoPrev}
-              onClick={() => setPagination((current) => ({ ...current, page: Number(current.page || 1) - 1 }))}
-              className="h-8 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Trang trước
-            </button>
-            <button
-              type="button"
-              disabled={!canGoNext}
-              onClick={() => setPagination((current) => ({ ...current, page: Number(current.page || 1) + 1 }))}
-              className="h-8 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Trang sau
-            </button>
-          </div>
-        </div>
+        <ListFooter value={listSize} sizes={[10, 20, 50]} unit="người dùng" more={scrollList} count={scrollList.rows.length}
+          pagination={pagination} busy={loading} onPageChange={next => setPagination(current => ({ ...current, page: next }))} onSizeChange={size => { setListSize(size); setPagination(current => ({ ...current, page: 1 })) }} />
       </section>
 
       {/* User Detail Drawer */}

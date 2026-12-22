@@ -1,6 +1,6 @@
 import { Document, ObjectId } from 'mongodb'
 import escapeRegExp from 'lodash/escapeRegExp'
-import { JobApplicationStatus } from '~/constants/enums'
+import { JobApplicationStatus, JobLevel } from '~/constants/enums'
 import databaseService from '~/configs/database.config'
 import Company from '~/models/schema/client/companies.schema'
 import JobApplication from '~/models/schema/client/jobApplications.schema'
@@ -127,20 +127,25 @@ class JobApplicationService {
     )
   }
 
-  async listCompanyApplications(companyId: ObjectId, page: number, limit: number, keyword: string, status?: JobApplicationStatus, jobId?: string) {
+  async listCompanyApplications(companyId: ObjectId, page: number, limit: number, keyword: string,
+    status?: JobApplicationStatus | 'ended', jobId?: string, level?: JobLevel) {
+    const statuses = status === 'ended'
+      ? [JobApplicationStatus.WITHDRAWN, JobApplicationStatus.REJECTED]
+      : status ? [status] : []
     const jobs = await databaseService.jobs.find({ company_id: companyId }, { projection: { title: 1 } }).sort({ title: 1 }).toArray()
     const pattern = new RegExp(escapeRegExp(keyword), 'i')
     const [result] = await databaseService.jobApplications.aggregate([
       { $match: { company_id: companyId, ...(jobId && { job_id: new ObjectId(jobId) }) } },
       { $lookup: { from: databaseService.jobs.collectionName, localField: 'job_id', foreignField: '_id', as: 'job', pipeline: [{ $project: { title: 1, level: 1, location: 1, job_type: 1 } }] } },
       { $unwind: '$job' },
+      ...(level ? [{ $match: { 'job.level': level } }] : []),
       { $lookup: { from: databaseService.users.collectionName, localField: 'candidate_id', foreignField: '_id', as: 'account', pipeline: [{ $project: { email: 1 } }] } },
       { $set: { 'resume_snapshot.email': { $ifNull: ['$resume_snapshot.email', { $first: '$account.email' }] } } },
       ...(keyword ? [{ $match: { $or: ['job.title', 'resume_snapshot.full_name', 'resume_snapshot.phone', 'resume_snapshot.email'].map(field => ({ [field]: pattern })) } }] : []),
       { $facet: {
         counts: [{ $group: { _id: '$status', count: { $sum: 1 } } }],
         applications: [
-          ...(status ? [{ $match: { status } }] : []),
+          ...(statuses.length ? [{ $match: { status: { $in: statuses } } }] : []),
           { $sort: { applied_at: -1, _id: -1 } }, { $skip: (page - 1) * limit }, { $limit: limit },
           { $project: { job: 1, candidate_id: 1, status: 1, applied_at: 1, updated_at: 1, 'resume_snapshot.email': 1, 'resume_snapshot.phone': 1, 'resume_snapshot.full_name': 1, 'resume_snapshot.cv_url': 1 } }
         ]
@@ -148,7 +153,7 @@ class JobApplicationService {
     ]).toArray()
     const stats: Record<string, number> = { total: 0 }
     for (const row of result.counts) { stats[row._id] = row.count; stats.total += row.count }
-    const total = status ? stats[status] || 0 : stats.total
+    const total = statuses.length ? statuses.reduce((sum, key) => sum + (stats[key] || 0), 0) : stats.total
     return { jobs, applications: result.applications, stats, pagination: { page, limit, total, total_pages: Math.ceil(total / limit) } }
   }
 

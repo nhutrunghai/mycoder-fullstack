@@ -7,6 +7,7 @@ import {
 } from '../../api/adminService.js'
 import AdminLayout from '../../components/AdminLayout.jsx'
 import AdminTable from '../../components/admin/AdminTable.jsx'
+import ListFooter from '../../components/ListFooter.jsx'
 import AdminModal from '../../components/admin/AdminModal.jsx'
 import AdminConfirmDialog from '../../components/admin/AdminConfirmDialog.jsx'
 import Toast from '../../components/Toast.jsx'
@@ -199,10 +200,15 @@ export default function AdminJobCategories() {
     return { total, active, inactive, root }
   }, [categories])
 
-  const rows = useMemo(
+  const [listSize, setListSize] = useState('all')
+  const [listPage, setListPage] = useState(1)
+  const allRows = useMemo(
     () => buildCategoryRows(categories, expandedIds, keyword, statusFilter),
     [categories, expandedIds, keyword, statusFilter]
   )
+  const pages = listSize === 'all' ? 1 : Math.max(1, Math.ceil(allRows.length / listSize))
+  const currentPage = Math.min(listPage, pages)
+  const rows = listSize === 'all' ? allRows : allRows.slice((currentPage - 1) * listSize, currentPage * listSize)
 
   const editingCategory = useMemo(
     () => categories.find((cat) => cat._id === editingId),
@@ -644,6 +650,8 @@ export default function AdminJobCategories() {
             </tbody>
           </AdminTable>
         </div>
+        <ListFooter value={listSize} sizes={[10,20,50]} unit="danh mục" count={rows.length} pagination={{page:currentPage,total:allRows.length,total_pages:pages}}
+          onPageChange={setListPage} onSizeChange={size => { setListSize(size); setListPage(1) }} />
       </section>
 
       {/* Center Modal: Create & Edit Category */}

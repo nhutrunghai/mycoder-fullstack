@@ -1,48 +1,67 @@
 import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { adminLogout } from '../api/adminService.js'
+import { adminLogout, getAdminDashboardSummary } from '../api/adminService.js'
+import { queryKeys } from '../lib/queryKeys.js'
+import DashboardFunctionSearch from './DashboardFunctionSearch.jsx'
 import MycoderBrand from './MycoderBrand.jsx'
+import './admin-layout.css'
 
 const navGroups = [
   {
     title: 'Quản trị cốt lõi',
     items: [
-      { key: 'dashboard', label: 'Tổng quan', to: '/admin/dashboard', icon: 'dashboard' },
-      { key: 'users', label: 'Người dùng', to: '/admin/users', icon: 'group' },
-      { key: 'companies', label: 'Doanh nghiệp', to: '/admin/companies', icon: 'apartment' },
-      { key: 'jobs', label: 'Tin tuyển dụng', to: '/admin/jobs', icon: 'work' },
+      { key: 'dashboard', label: 'Tổng quan', to: '/admin/dashboard', icon: 'grid_view', keywords: 'dashboard thống kê' },
+      { key: 'users', label: 'Người dùng', to: '/admin/users', icon: 'group', keywords: 'user tài khoản ứng viên' },
+      { key: 'companies', label: 'Doanh nghiệp', to: '/admin/companies', icon: 'apartment', keywords: 'công ty nhà tuyển dụng duyệt' },
+      { key: 'jobs', label: 'Tin tuyển dụng', to: '/admin/jobs', icon: 'work', keywords: 'job việc làm' },
       { key: 'job-categories', label: 'Danh mục việc làm', to: '/admin/job-categories', icon: 'category' },
     ],
   },
   {
     title: 'Dịch vụ & Tài chính',
     items: [
-      { key: 'job-promotions', label: 'Quảng cáo tuyển dụng', to: '/admin/job-promotions', icon: 'star' },
-      { key: 'job-promotion-plans', label: 'Gói quảng cáo', to: '/admin/job-promotion-plans', icon: 'sell' },
-      { key: 'wallet-transactions', label: 'Giao dịch ví', to: '/admin/wallet-transactions', icon: 'account_balance_wallet' },
+      { key: 'job-promotions', label: 'Quảng cáo tuyển dụng', to: '/admin/job-promotions', icon: 'star_outline', keywords: 'promo quảng bá' },
+      { key: 'job-promotion-plans', label: 'Gói quảng cáo', to: '/admin/job-promotion-plans', icon: 'deployed_code', keywords: 'gói dịch vụ promo' },
+      { key: 'wallet-transactions', label: 'Giao dịch & Ví (SePay)', to: '/admin/wallet-transactions', icon: 'credit_card', keywords: 'thanh toán nạp tiền' },
     ],
   },
   {
     title: 'Cấu hình & Hệ thống',
     items: [
-      { key: 'sepay-config', label: 'Cấu hình SePay', to: '/admin/sepay-config', icon: 'settings_ethernet' },
-      { key: 'rag-chat-config', label: 'Cấu hình RAG Chat', to: '/admin/rag-chat-config', icon: 'smart_toy' },
-      { key: 'audit-logs', label: 'Nhật ký admin', to: '/admin/audit-logs', icon: 'history' },
+      { key: 'sepay-config', label: 'Cấu hình SePay', to: '/admin/sepay-config', icon: 'sync_alt', keywords: 'cài đặt thanh toán webhook' },
+      { key: 'rag-chat-config', label: 'Cấu hình RAG Chat', to: '/admin/rag-chat-config', icon: 'chat_bubble_outline', keywords: 'chatbot AI cài đặt' },
+      { key: 'audit-logs', label: 'Nhật ký vận hành', to: '/admin/audit-logs', icon: 'format_list_bulleted', keywords: 'nhật ký admin audit log lịch sử' },
     ],
   },
 ]
 
-const allNavItems = navGroups.flatMap((group) => group.items)
+const allNavItems = navGroups.flatMap((group) => group.items.map((item) => ({ ...item, description: group.title })))
+const formatCount = new Intl.NumberFormat('vi-VN', { notation: 'compact', maximumFractionDigits: 1 })
+const sidebarStorageKey = 'mycoder-admin-sidebar-collapsed'
 
 export default function AdminLayout({ title, subtitle, actions, children }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return window.localStorage.getItem(sidebarStorageKey) === 'true' } catch { return false }
+  })
+  const toggleLabel = collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'
   const activeItem = allNavItems.find((item) => pathname === item.to || pathname.startsWith(`${item.to}/`)) || allNavItems[0]
+  const { data: summary } = useQuery({
+    queryKey: queryKeys.dashboard.admin.summary,
+    queryFn: getAdminDashboardSummary,
+    staleTime: 60_000,
+  })
+  const counts = { users: summary?.total_users, companies: summary?.unverified_companies, jobs: summary?.total_jobs }
 
   useEffect(() => {
-    setMobileNavOpen(false)
-  }, [pathname])
+    if (!mobileNavOpen) return
+    const closeOnEscape = (event) => { if (event.key === 'Escape') setMobileNavOpen(false) }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [mobileNavOpen])
 
   const handleLogout = async () => {
     try {
@@ -52,8 +71,14 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
     }
   }
 
+  const toggleSidebar = () => {
+    const next = !collapsed
+    setCollapsed(next)
+    try { window.localStorage.setItem(sidebarStorageKey, String(next)) } catch { /* Storage is optional. */ }
+  }
+
   return (
-    <div className="admin-shell min-h-screen bg-[#f4f6f5] text-slate-900">
+    <div className="admin-shell min-h-screen bg-[#f4f6f5] text-slate-900" data-sidebar-collapsed={collapsed}>
       {mobileNavOpen ? (
         <button
           type="button"
@@ -64,83 +89,75 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
       ) : null}
 
       <aside
-        className={`fixed left-0 top-0 z-50 flex h-screen w-[232px] flex-col border-r border-[#334147] bg-[#202b30] text-[#eef5f3] transition-transform duration-200 lg:translate-x-0 ${
+        id="admin-sidebar"
+        className={`admin-sidebar fixed left-0 top-0 z-50 flex flex-col transition-transform duration-200 motion-reduce:transition-none lg:translate-x-0 ${
           mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
-        } lg:flex`}
+        } ${mobileNavOpen ? 'visible' : 'invisible lg:visible'}`}
       >
-        <div className="admin-brand-block shrink-0 border-b border-white/10 px-3.5 py-3.5">
-          <Link to="/admin/dashboard" className="admin-brand-link group flex items-center gap-3 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/[0.05]">
-            <MycoderBrand tone="dark" className="admin-brand" />
+        <div className="admin-sidebar__brand">
+          <Link to="/admin/dashboard" onClick={() => setMobileNavOpen(false)}>
+            <MycoderBrand />
           </Link>
+          <button type="button" className="admin-sidebar__toggle" onClick={toggleSidebar}
+            aria-label={toggleLabel} title={toggleLabel} aria-expanded={!collapsed} aria-controls="admin-sidebar-links">
+            <span className="material-symbols-outlined" aria-hidden="true">{collapsed ? 'chevron_right' : 'chevron_left'}</span>
+          </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-2.5 py-3.5 space-y-4 custom-scrollbar">
+        <div id="admin-sidebar-links" className="admin-sidebar__links custom-scrollbar">
           {navGroups.map((group) => (
-            <div key={group.title}>
-              <p className="mb-2 px-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#829594]">{group.title}</p>
-              <nav className="space-y-1 text-[12.5px]">
+              <nav className="admin-sidebar__group" key={group.title} aria-label={group.title}>
+                <p>{group.title}</p>
                 {group.items.map((item) => {
-                  const isActive = pathname === item.to || pathname.startsWith(`${item.to}/`)
+                  const isActive = activeItem.key === item.key
+                  const count = counts[item.key]
+                  const pending = item.key === 'companies'
                   return (
                     <Link
                       key={item.key}
                       to={item.to}
-                      className={`group relative flex items-center gap-2 rounded-md px-2 py-2 font-normal transition-colors ${
-                        isActive ? 'bg-[#f5f8f7] text-[#1c2a2e] shadow-sm' : 'text-[#b4c4c3] hover:bg-[#2a383d] hover:text-white'
-                      }`}
+                      onClick={() => setMobileNavOpen(false)}
+                      aria-current={isActive ? 'page' : undefined}
+                      title={collapsed ? item.label : undefined}
+                      aria-label={collapsed ? item.label : undefined}
+                      className="admin-sidebar__link"
                     >
-                      <span
-                        className={`absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full ${
-                          isActive ? 'bg-teal-500' : 'bg-transparent'
-                        }`}
-                      />
-                      <span
-                        className={`flex h-[26px] w-[26px] items-center justify-center rounded-md ${
-                          isActive ? 'bg-teal-50 text-teal-700' : 'bg-white/[0.06] text-[#b4c4c3] group-hover:text-white'
-                        }`}
-                      >
-                        <span className="material-symbols-outlined text-[17px]">{item.icon}</span>
-                      </span>
+                      <span className="material-symbols-outlined" aria-hidden="true">{item.icon}</span>
                       <span>{item.label}</span>
+                      {Number.isFinite(count) && (!pending || count > 0) && (
+                        <small className={pending ? 'is-pending' : undefined} title={`${count}${pending ? ' chờ duyệt' : ''}`}>
+                          {formatCount.format(count)}{pending ? ' chờ duyệt' : ''}
+                        </small>
+                      )}
                     </Link>
                   )
                 })}
               </nav>
-            </div>
           ))}
         </div>
 
-        <div className="shrink-0 border-t border-white/10 p-3">
-          <div className="admin-account-card rounded-lg border border-white/10 bg-[#26343a] p-3 shadow-[0_14px_30px_-24px_rgba(0,0,0,0.8)]">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-500/15 text-teal-200 ring-1 ring-teal-300/10" aria-hidden="true">
-                <span className="material-symbols-outlined text-[19px]">code</span>
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-[13px] font-extrabold text-[#f4f8f7]">Quản trị viên</span>
-                <span className="mt-0.5 block truncate text-[10px] font-semibold text-[#91a3a2]">Admin console</span>
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="mt-3 flex h-9 w-full items-center justify-center gap-2 rounded-md border border-white/10 bg-white/[0.04] text-[12px] font-extrabold text-[#d5e0de] transition hover:border-rose-400/30 hover:bg-rose-500/10 hover:text-rose-200"
-            >
-              <span className="material-symbols-outlined text-[17px]">logout</span>
-              Đăng xuất
-            </button>
+        <div className="admin-sidebar__footer">
+          <div className="admin-sidebar__account">
+            <img src="/images/admin-avatar.jpg" width="30" height="30" alt="" />
+            <span><strong>Quản trị viên</strong><small>Admin console</small></span>
           </div>
+          <button type="button" onClick={handleLogout} className="admin-sidebar__link" aria-label="Đăng xuất" title={collapsed ? 'Đăng xuất' : undefined}>
+            <span className="material-symbols-outlined" aria-hidden="true">logout</span>
+            <span>Đăng xuất</span>
+          </button>
         </div>
       </aside>
 
-      <div className="min-h-screen lg:ml-[232px]">
+      <div className="admin-shell-content min-h-screen">
         <header className="sticky top-0 z-40 border-b border-[#dbe3e0] bg-white/90 backdrop-blur">
-          <div className="flex min-h-[52px] items-center justify-between gap-3 px-3 py-2 sm:px-4">
+          <div className="admin-header-row flex min-h-[52px] items-center justify-between gap-3 px-3 py-2 sm:px-4">
             <div className="min-w-0">
               <div className="mb-1 flex items-center gap-2 lg:hidden">
                 <button
                   type="button"
-                  aria-label="Mo menu quan tri"
+                  aria-label="Mở menu quản trị"
+                  aria-expanded={mobileNavOpen}
+                  aria-controls="admin-sidebar"
                   onClick={() => setMobileNavOpen(true)}
                   className="flex h-9 w-9 items-center justify-center rounded-md border border-[#d7e1de] bg-white text-slate-600 transition hover:bg-[#f5f8f7] hover:text-slate-900"
                 >
@@ -156,25 +173,17 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
               <h1 className="mt-0.5 text-[16px] font-extrabold tracking-tight text-slate-950 sm:truncate sm:text-[17px]">{title}</h1>
             </div>
 
-            <div className="flex items-center justify-end gap-2 self-start sm:self-auto lg:min-w-[310px]">
-              {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
-              <label className="relative hidden flex-1 lg:block">
-                <span className="material-symbols-outlined pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[17px] text-slate-400">
-                  search
-                </span>
-                <input
-                  type="search"
-                  className="h-8 w-full rounded-md border border-[#d7e1de] bg-[#f7f9f8] pl-8 pr-2.5 text-[12.5px] font-medium text-slate-800 outline-none transition focus:border-teal-600 focus:bg-white focus:ring-2 focus:ring-teal-100"
-                  placeholder="Tìm nhanh trong hệ thống..."
-                />
-              </label>
+            <div className="admin-header-actions flex items-center justify-end gap-2 self-start sm:self-auto">
+              {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+              <DashboardFunctionSearch items={allNavItems} placeholder="Tìm nhanh trong hệ thống" label="Tìm chức năng quản trị" />
               <div className="hidden h-8 items-center gap-1.5 rounded-md border border-[#d7e1de] bg-white px-2.5 text-[12px] font-semibold text-[#4d5d5c] md:flex">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
                 Đang hoạt động
               </div>
               <button
                 type="button"
-                className="flex h-8 w-8 items-center justify-center rounded-md border border-[#d7e1de] bg-white text-slate-500 transition hover:bg-[#f5f8f7] hover:text-slate-900"
+                aria-label="Thông báo"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#d7e1de] bg-white text-slate-500 transition hover:bg-[#f5f8f7] hover:text-slate-900"
               >
                 <span className="material-symbols-outlined text-[18px]">notifications</span>
               </button>

@@ -1,3 +1,5 @@
+import ListFooter from './ListFooter.jsx'
+import useScrollList from '../hooks/useScrollList.js'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import DashboardSidebar from './DashboardSidebar.jsx'
 import CandidateDashboardHeader from './CandidateDashboardHeader.jsx'
@@ -43,6 +45,7 @@ export default function NotificationCenter({ title, activeKey }) {
   const isCandidate = activeKey === 'notifications'
   const [darkMode, setDarkMode] = useDashboardTheme(isCandidate)
   const [activeTab, setActiveTab] = useState('all')
+  const [size, setSize] = useState(12)
   const [items, setItems] = useState([])
   const [pagination, setPagination] = useState({ page: 1, limit: 12, total: 0, total_pages: 1 })
   const [unreadCount, setUnreadCount] = useState(0)
@@ -50,6 +53,8 @@ export default function NotificationCenter({ title, activeKey }) {
   const [markingId, setMarkingId] = useState('')
   const [markingAll, setMarkingAll] = useState(false)
   const [toast, setToast] = useState(null)
+  const more = useScrollList({ enabled:size === 'all' && !loading, rows:items, pagination, scope:activeTab,
+    loadPage:async page => (await getUserNotifications({page,limit:pagination.limit,is_read:activeTab === 'unread' ? false : undefined})).notifications })
 
   const loadNotifications = useCallback(async ({ page = pagination.page, limit = pagination.limit, tab = activeTab } = {}) => {
     const response = await getUserNotifications({
@@ -205,7 +210,7 @@ export default function NotificationCenter({ title, activeKey }) {
                 ))}
               </div>
             ) : items.length ? (
-              items.map((item) => {
+              more.rows.map((item) => {
                 const isUnread = !item.is_read
                 const typeLabel = typeLabelMap[item.type] || item.type || 'Thông báo'
                 return (
@@ -242,6 +247,9 @@ export default function NotificationCenter({ title, activeKey }) {
               </div>
             )}
           </div>
+          <ListFooter value={size} sizes={[12,20,50]} unit="thông báo" pagination={pagination} count={more.rows.length} more={more} busy={loading}
+            onPageChange={page => setPagination(current=>({...current,page}))}
+            onSizeChange={value=>{setSize(value);setPagination(current=>({...current,page:1,limit:value === 'all' ? 25 : value}))}} />
         </section>
         </div>
     </>

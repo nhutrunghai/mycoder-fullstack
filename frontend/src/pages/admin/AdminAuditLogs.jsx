@@ -1,4 +1,6 @@
-﻿import { useCallback, useEffect, useState } from 'react'
+import ListFooter from '../../components/ListFooter.jsx'
+import useScrollList from '../../hooks/useScrollList.js'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout.jsx'
 import AdminTable from '../../components/admin/AdminTable.jsx'
@@ -123,6 +125,8 @@ export default function AdminAuditLogs() {
 
   const [logs, setLogs] = useState([])
   const [selectedLog, setSelectedLog] = useState(null)
+  const [listSize, setListSize] = useState(12)
+  const requestLimit = listSize === 'all' ? 25 : listSize
   const [pagination, setPagination] = useState({ page: 1, limit: 12, total: 0, total_pages: 1 })
   const [loading, setLoading] = useState(true)
   const [detailModalOpen, setDetailModalOpen] = useState(false)
@@ -192,7 +196,7 @@ export default function AdminAuditLogs() {
       const data = await getAdminAuditLogs({
         page: pageParam,
         dateRange: dateRangeParam || undefined,
-        limit: 12,
+        limit: requestLimit,
         keyword: keywordParam.trim() || undefined,
         action: actionParam || undefined,
         targetType: targetTypeParam || undefined,
@@ -214,7 +218,7 @@ export default function AdminAuditLogs() {
     } finally {
       setLoading(false)
     }
-  }, [pageParam, keywordParam, actionParam, targetTypeParam, adminIdParam, successParam, dateRangeParam])
+  }, [requestLimit, pageParam, keywordParam, actionParam, targetTypeParam, adminIdParam, successParam, dateRangeParam])
 
   useEffect(() => {
     loadLogs()
@@ -251,12 +255,27 @@ export default function AdminAuditLogs() {
     setTimeout(() => setCopiedId(false), 2000)
   }
 
-  const canGoPrev = Number(pagination.page) > 1
-  const canGoNext = Number(pagination.page) < Number(pagination.total_pages || 1)
 
   const hasActiveFilters = Boolean(
     keywordParam || actionParam || targetTypeParam || adminIdParam || successParam
   )
+
+  const scrollList = useScrollList({ enabled: listSize === 'all' && !loading && pagination.page === 1 && pagination.limit === requestLimit,
+    rows: logs, pagination, scope: JSON.stringify([keywordParam,actionParam,targetTypeParam,adminIdParam,successParam,dateRangeParam]),
+    loadPage: async nextPage => {
+      const data = await getAdminAuditLogs({
+        page: nextPage,
+        dateRange: dateRangeParam || undefined,
+        limit: requestLimit,
+        keyword: keywordParam.trim() || undefined,
+        action: actionParam || undefined,
+        targetType: targetTypeParam || undefined,
+        adminId: adminIdParam || undefined,
+        success: successParam === 'true' ? true : successParam === 'false' ? false : undefined,
+      })
+      return data?.logs || data?.data?.logs || []
+    },
+  })
 
   return (
     <AdminLayout
@@ -411,7 +430,7 @@ export default function AdminAuditLogs() {
       {/* Audit Logs Table */}
       <section className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
-          <AdminTable tableId="audit-logs" records={logs} disabled={loading} scopeKey={pagination.page}
+          <AdminTable tableId="audit-logs" records={scrollList.rows} selectionScopeRows={listSize === 'all' ? logs : undefined} disabled={loading} scopeKey={pagination.page}
             onView={(row) => { setSelectedLog(row); setDetailModalOpen(true) }}
             exportRows={(rows) => rows.map((row) => ({ id: row._id, action: row.action, target_type: row.target_type, target_id: row.target_id, success: row.success, status_code: row.status_code, created_at: row.created_at }))}
             className="w-full text-left text-xs">
@@ -426,7 +445,7 @@ export default function AdminAuditLogs() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {logs.map((log) => {
+              {scrollList.rows.map((log) => {
                 const adminObj =
                   typeof log.admin_id === 'object' && log.admin_id !== null ? log.admin_id : {}
                 const adminName =
@@ -572,30 +591,8 @@ export default function AdminAuditLogs() {
           ) : null}
         </div>
 
-        {/* Pagination Bar */}
-        <div className="flex flex-col gap-2 border-t border-slate-100 px-4 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between bg-slate-50/40">
-          <span>
-            Trang <strong className="text-slate-900 font-semibold">{pagination.page || 1}</strong> / {pagination.total_pages || 1} · Tổng <strong className="text-slate-900 font-semibold">{pagination.total || logs.length}</strong> bản ghi
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={!canGoPrev}
-              onClick={() => updateFilters({ page: Number(pagination.page || 1) - 1 })}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 transition"
-            >
-              Trang trước
-            </button>
-            <button
-              type="button"
-              disabled={!canGoNext}
-              onClick={() => updateFilters({ page: Number(pagination.page || 1) + 1 })}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 transition"
-            >
-              Trang sau
-            </button>
-          </div>
-        </div>
+        <ListFooter value={listSize} sizes={[12, 20, 50]} unit="bản ghi" more={scrollList} count={scrollList.rows.length}
+          pagination={pagination} busy={loading} onPageChange={next => updateFilters({ page: next })} onSizeChange={size => { setListSize(size); updateFilters({ page: 1 }) }} />
       </section>
 
       {/* Audit Log Detail Center Modal */}

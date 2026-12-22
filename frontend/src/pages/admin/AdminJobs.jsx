@@ -1,4 +1,6 @@
-﻿import { useEffect, useState } from 'react'
+import ListFooter from '../../components/ListFooter.jsx'
+import useScrollList from '../../hooks/useScrollList.js'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout.jsx'
 import AdminTable from '../../components/admin/AdminTable.jsx'
@@ -125,9 +127,12 @@ export default function AdminJobs() {
   const [jobs, setJobs] = useState([])
   const [selectedJob, setSelectedJob] = useState(null)
   const [keyword, setKeyword] = useState('')
+  const [sortViews, setSortViews] = useState(false)
   const [status, setStatus] = useState('')
   const [moderationStatus, setModerationStatus] = useState('')
   const [stats, setStats] = useState({ total: 0, open: 0, paused: 0, blocked: 0 })
+  const [listSize, setListSize] = useState(10)
+  const requestLimit = listSize === 'all' ? 25 : listSize
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, total_pages: 1 })
   const [tableVersion, setTableVersion] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -156,8 +161,9 @@ export default function AdminJobs() {
     const timer = window.setTimeout(() => {
       setLoading(true)
       getAdminJobs({
+        sort: sortViews ? 'views' : undefined,
         page: pagination.page,
-        limit: pagination.limit,
+        limit: requestLimit,
         keyword: keyword || undefined,
         status: status || undefined,
         moderation_status: moderationStatus || undefined,
@@ -184,7 +190,7 @@ export default function AdminJobs() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [keyword, status, moderationStatus, companyIdParam, categoryIdParam, pagination.page, pagination.limit, tableVersion])
+  }, [keyword, status, moderationStatus, companyIdParam, categoryIdParam, pagination.page, requestLimit, tableVersion, sortViews])
 
   useEffect(() => {
     setPagination((current) => ({ ...current, page: 1 }))
@@ -309,8 +315,23 @@ export default function AdminJobs() {
     }
   }
 
-  const canGoPrev = Number(pagination.page) > 1
-  const canGoNext = Number(pagination.page) < Number(pagination.total_pages || 1)
+
+  const scrollList = useScrollList({ enabled: listSize === 'all' && !loading && pagination.page === 1 && pagination.limit === requestLimit,
+    rows: jobs, pagination, scope: JSON.stringify([keyword,status,moderationStatus,companyIdParam,categoryIdParam,tableVersion,sortViews]),
+    loadPage: async nextPage => {
+      const data = await getAdminJobs({
+        sort: sortViews ? 'views' : undefined,
+        page: nextPage,
+        limit: requestLimit,
+        keyword: keyword || undefined,
+        status: status || undefined,
+        moderation_status: moderationStatus || undefined,
+        companyId: companyIdParam || undefined,
+        categoryId: categoryIdParam || undefined,
+      })
+      return data?.jobs || data?.data?.jobs || []
+    },
+  })
 
   return (
     <AdminLayout
@@ -433,7 +454,7 @@ export default function AdminJobs() {
       {/* Main Data Table */}
       <section className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
-          <AdminTable tableId="jobs" records={jobs} disabled={loading} scopeKey={[pagination.page, keyword, status, moderationStatus, companyIdParam, categoryIdParam]} onBulkComplete={() => setTableVersion((version) => version + 1)}
+          <AdminTable tableId="jobs" records={scrollList.rows} selectionScopeRows={listSize === 'all' ? jobs : undefined} disabled={loading} scopeKey={[pagination.page, keyword, status, moderationStatus, companyIdParam, categoryIdParam, sortViews]} onBulkComplete={() => setTableVersion((version) => version + 1)}
             onView={(row) => handleOpenDetail(row._id)}
             runBatch={(rows, key, reason) => moderateAdminJobsBatch(rows.map((row) => row._id), key === 'block' ? 'blocked' : 'active', reason)}
             exportFormats={['xlsx', 'csv', 'json']}
@@ -443,6 +464,8 @@ export default function AdminJobs() {
               job_type: row.job_type, level: row.level, status: row.status,
               moderation_status: row.moderation_status, published_at: row.published_at,
               expired_at: row.expired_at,
+              view_count: row.view_count ?? 0,
+              applications_count: row.applications_count ?? 0,
             }))}
             bulkActions={[
               { key: 'restore', label: 'Gỡ chặn' },
@@ -455,11 +478,18 @@ export default function AdminJobs() {
                 <th className="py-3 px-4">Trạng thái tuyển</th>
                 <th className="py-3 px-4">Kiểm duyệt</th>
                 <th className="py-3 px-4">Ngày đăng</th>
+                <th className="px-3 whitespace-nowrap" aria-sort={sortViews ? 'descending' : 'none'}>
+                  <button type="button" className="py-3 hover:text-blue-700" onClick={() => {
+                    setSortViews(!sortViews)
+                    setPagination(prev => ({ ...prev, page: 1 }))
+                  }}>Lượt xem {sortViews ? '↓' : '↕'}</button>
+                </th>
+                <th className="px-3">Đơn ứng tuyển</th>
                 <th className="py-3 px-4 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {jobs.map((job) => (
+              {scrollList.rows.map((job) => (
                 <tr key={job._id} className="hover:bg-slate-50/70 transition">
                   {/* Job Title + Company */}
                   <td className="py-3 px-4">
@@ -513,6 +543,8 @@ export default function AdminJobs() {
                   <td className="py-3 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">
                     {formatDate(job.created_at)}
                   </td>
+                  <td className="px-3 tabular-nums">{(job.view_count ?? 0).toLocaleString('vi-VN')}</td>
+                  <td className="px-3 tabular-nums">{job.applications_count ?? 0}</td>
 
                   {/* Actions */}
                   <td className="py-3 px-4 text-right whitespace-nowrap">
@@ -556,30 +588,8 @@ export default function AdminJobs() {
           ) : null}
         </div>
 
-        {/* Pagination Bar */}
-        <div className="flex flex-col gap-2 border-t border-slate-100 px-4 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between bg-slate-50/40">
-          <span>
-            Trang <strong className="text-slate-900 font-semibold">{pagination.page || 1}</strong> / {pagination.total_pages || 1} · Tổng <strong className="text-slate-900 font-semibold">{pagination.total || jobs.length}</strong> tin tuyển dụng
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={!canGoPrev}
-              onClick={() => setPagination((current) => ({ ...current, page: Number(current.page || 1) - 1 }))}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 transition"
-            >
-              Trang trước
-            </button>
-            <button
-              type="button"
-              disabled={!canGoNext}
-              onClick={() => setPagination((current) => ({ ...current, page: Number(current.page || 1) + 1 }))}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 transition"
-            >
-              Trang sau
-            </button>
-          </div>
-        </div>
+        <ListFooter value={listSize} sizes={[10, 20, 50]} unit="tin" more={scrollList} count={scrollList.rows.length}
+          pagination={pagination} busy={loading} onPageChange={next => setPagination(current => ({ ...current, page: next }))} onSizeChange={size => { setListSize(size); setPagination(current => ({ ...current, page: 1 })) }} />
       </section>
 
       {/* Job Detail & Moderation Drawer */}

@@ -1,3 +1,4 @@
+import ListFooter from '../../components/ListFooter.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout.jsx'
@@ -88,9 +89,9 @@ export default function AdminJobPromotionPlans() {
   }, [plans])
 
   const filteredPlans = useMemo(() => plans.filter((plan) => searchableText(`${plan.name} ${plan.code} ${plan.description || ''}`).includes(searchableText(keyword.trim()))), [plans, keyword])
-  const totalPages = Math.max(1, Math.ceil(filteredPlans.length / pageSize))
+  const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(filteredPlans.length / pageSize))
   const currentPage = Math.min(page, totalPages)
-  const pagePlans = filteredPlans.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  const pagePlans = pageSize === 'all' ? filteredPlans : filteredPlans.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
   const handleImportFile = async (event) => {
     const file = event.target.files?.[0]
@@ -445,14 +446,8 @@ export default function AdminJobPromotionPlans() {
             </div>
           )}
         </div>
-        <div className="admin-record-footer">
-          <span>Trang {currentPage} / {totalPages} · Tổng {filteredPlans.length} gói</span>
-          <div className="flex items-center gap-2">
-            <label>Số dòng: <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1) }}><option value={10}>10</option><option value={15}>15</option></select></label>
-            <button type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Trước</button>
-            <button type="button" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)}>Sau</button>
-          </div>
-        </div>
+        <ListFooter value={pageSize} sizes={[10,15]} unit="gói" count={pagePlans.length} pagination={{page:currentPage,total:filteredPlans.length,total_pages:totalPages}}
+          onPageChange={setPage} onSizeChange={size => { setPageSize(size); setPage(1) }} />
       </section>
 
       <AdminModal open={Boolean(detailPlan)} onClose={() => setDetailPlan(null)} title="Chi tiết gói quảng cáo" subtitle={detailPlan?.name || ''}>

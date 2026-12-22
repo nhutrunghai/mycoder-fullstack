@@ -1,4 +1,6 @@
-﻿import { useEffect, useState } from 'react'
+import ListFooter from '../../components/ListFooter.jsx'
+import useScrollList from '../../hooks/useScrollList.js'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams, useLocation } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout.jsx'
 import AdminTable from '../../components/admin/AdminTable.jsx'
@@ -79,6 +81,8 @@ export default function AdminCompanies() {
   const urlCompanyId = searchParams.get('companyId') || searchParams.get('company_id') || ''
   const [keyword, setKeyword] = useState(urlCompanyId ? '' : urlKeyword)
   const [verified, setVerified] = useState('')
+  const [listSize, setListSize] = useState(10)
+  const requestLimit = listSize === 'all' ? 25 : listSize
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, total_pages: 1 })
   const [tableVersion, setTableVersion] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -112,7 +116,7 @@ export default function AdminCompanies() {
       setLoading(true)
       getAdminCompanies({
         page: pagination.page,
-        limit: pagination.limit,
+        limit: requestLimit,
         keyword: keyword || undefined,
         verified: verified === '' ? undefined : verified === 'true',
         companyId: urlCompanyId || undefined,
@@ -137,7 +141,7 @@ export default function AdminCompanies() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [keyword, verified, urlCompanyId, pagination.page, pagination.limit, tableVersion])
+  }, [keyword, verified, urlCompanyId, pagination.page, requestLimit, tableVersion])
 
   useEffect(() => {
     setPagination((current) => ({ ...current, page: 1 }))
@@ -222,8 +226,20 @@ export default function AdminCompanies() {
     }
   }
 
-  const canGoPrev = Number(pagination.page) > 1
-  const canGoNext = Number(pagination.page) < Number(pagination.total_pages || 1)
+
+  const scrollList = useScrollList({ enabled: listSize === 'all' && !loading && pagination.page === 1 && pagination.limit === requestLimit,
+    rows: companies, pagination, scope: JSON.stringify([keyword,verified,urlCompanyId,tableVersion]),
+    loadPage: async nextPage => {
+      const data = await getAdminCompanies({
+        page: nextPage,
+        limit: requestLimit,
+        keyword: keyword || undefined,
+        verified: verified === '' ? undefined : verified === 'true',
+        companyId: urlCompanyId || undefined,
+      })
+      return data?.companies || data?.data?.companies || []
+    },
+  })
 
   return (
     <AdminLayout
@@ -329,7 +345,7 @@ export default function AdminCompanies() {
       {/* Main Data Table */}
       <section className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
-          <AdminTable tableId="companies" records={companies} disabled={loading} scopeKey={[pagination.page, keyword, verified, urlCompanyId]} onBulkComplete={() => setTableVersion((version) => version + 1)}
+          <AdminTable tableId="companies" records={scrollList.rows} selectionScopeRows={listSize === 'all' ? companies : undefined} disabled={loading} scopeKey={[pagination.page, keyword, verified, urlCompanyId]} onBulkComplete={() => setTableVersion((version) => version + 1)}
             onView={(row) => handleOpenDetail(row._id)}
             bulkActions={[
               { key: 'verify', label: 'Xác minh', run: (row) => updateAdminCompanyStatus(row._id, true) },
@@ -346,7 +362,7 @@ export default function AdminCompanies() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {companies.map((company) => {
+              {scrollList.rows.map((company) => {
                 const owner = company.owner || {}
 
                 return (
@@ -434,30 +450,8 @@ export default function AdminCompanies() {
           ) : null}
         </div>
 
-        {/* Pagination Bar */}
-        <div className="flex flex-col gap-2 border-t border-slate-100 px-4 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between bg-slate-50/40">
-          <span>
-            Trang <strong className="text-slate-900 font-semibold">{pagination.page || 1}</strong> / {pagination.total_pages || 1} · Tổng <strong className="text-slate-900 font-semibold">{pagination.total || companies.length}</strong> doanh nghiệp
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={!canGoPrev}
-              onClick={() => setPagination((current) => ({ ...current, page: Number(current.page || 1) - 1 }))}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 transition"
-            >
-              Trang trước
-            </button>
-            <button
-              type="button"
-              disabled={!canGoNext}
-              onClick={() => setPagination((current) => ({ ...current, page: Number(current.page || 1) + 1 }))}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 transition"
-            >
-              Trang sau
-            </button>
-          </div>
-        </div>
+        <ListFooter value={listSize} sizes={[10, 20, 50]} unit="doanh nghiệp" more={scrollList} count={scrollList.rows.length}
+          pagination={pagination} busy={loading} onPageChange={next => setPagination(current => ({ ...current, page: next }))} onSizeChange={size => { setListSize(size); setPagination(current => ({ ...current, page: 1 })) }} />
       </section>
 
       {/* Detail Drawer with Tab Navigation */}

@@ -1,3 +1,5 @@
+import ListFooter from '../../components/ListFooter.jsx'
+import useScrollList from '../../hooks/useScrollList.js'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout.jsx'
@@ -99,6 +101,8 @@ export default function AdminJobPromotions() {
   const [promotions, setPromotions] = useState([])
   const [plans, setPlans] = useState([])
   const [openJobs, setOpenJobs] = useState([])
+  const [listSize, setListSize] = useState(15)
+  const requestLimit = listSize === 'all' ? 25 : listSize
   const [pagination, setPagination] = useState({ page: 1, limit: 15, total: 0, total_pages: 1 })
   const [summaryStats, setSummaryStats] = useState(null)
 
@@ -131,7 +135,7 @@ export default function AdminJobPromotions() {
     try {
       const data = await getAdminJobPromotions({
         page,
-        limit: 15,
+        limit: requestLimit,
         status: statusFilter || undefined,
         planId: planFilter || undefined,
         jobId: jobIdParam || undefined,
@@ -152,7 +156,7 @@ export default function AdminJobPromotions() {
     } finally {
       setLoading(false)
     }
-  }, [statusFilter, planFilter, jobIdParam, companyIdParam, keyword])
+  }, [requestLimit, statusFilter, planFilter, jobIdParam, companyIdParam, keyword])
 
   useEffect(() => {
     const fetchSupplementary = async () => {
@@ -316,6 +320,22 @@ export default function AdminJobPromotions() {
     setSelectedPromotion(promo)
     setDrawerOpen(true)
   }
+
+  const scrollList = useScrollList({ enabled: listSize === 'all' && !loading && pagination.page === 1 && pagination.limit === requestLimit,
+    rows: promotions, pagination, scope: JSON.stringify([statusFilter,planFilter,jobIdParam,companyIdParam,keyword]),
+    loadPage: async nextPage => {
+      const data = await getAdminJobPromotions({
+        page: nextPage,
+        limit: requestLimit,
+        status: statusFilter || undefined,
+        planId: planFilter || undefined,
+        jobId: jobIdParam || undefined,
+        companyId: companyIdParam || undefined,
+        keyword: keyword.trim() || undefined,
+      })
+      return data?.promotions || data?.data?.promotions || []
+    },
+  })
 
   return (
     <AdminLayout
@@ -499,7 +519,7 @@ export default function AdminJobPromotions() {
       {/* Promotions Table */}
       <section className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
-          <AdminTable tableId="promotions" records={promotions} disabled={loading} scopeKey={[pagination.page, keyword, statusFilter, planFilter, jobIdParam, companyIdParam]} onBulkComplete={() => loadPromotions(pagination.page > 1 ? 1 : pagination.page)}
+          <AdminTable tableId="promotions" records={scrollList.rows} selectionScopeRows={listSize === 'all' ? promotions : undefined} disabled={loading} scopeKey={[pagination.page, keyword, statusFilter, planFilter, jobIdParam, companyIdParam]} onBulkComplete={() => loadPromotions(pagination.page > 1 ? 1 : pagination.page)}
             onView={handleOpenDetail}
             onCreate={handleOpenCreateModal}
             formId="admin-promotion-form"
@@ -524,7 +544,7 @@ export default function AdminJobPromotions() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {promotions.map((promo) => {
+              {scrollList.rows.map((promo) => {
                 const planName = promo.plan_snapshot?.name || promo.plan?.name || 'Gói quảng cáo'
                 const planCode = promo.plan_snapshot?.code || promo.plan?.code || ''
                 const priority = promo.priority || promo.plan_snapshot?.default_priority || 0
@@ -658,33 +678,8 @@ export default function AdminJobPromotions() {
           )}
         </div>
 
-        {/* Pagination Bar */}
-        <div className="flex flex-col gap-2 border-t border-slate-100 px-4 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between bg-slate-50/40">
-          <span>
-            Trang <strong className="text-slate-900 font-semibold">{pagination.page || 1}</strong> /{' '}
-            {pagination.total_pages || 1} · Tổng{' '}
-            <strong className="text-slate-900 font-semibold">{pagination.total || promotions.length}</strong> chiến
-            dịch
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={(pagination.page || 1) <= 1 || loading}
-              onClick={() => loadPromotions((pagination.page || 1) - 1)}
-              className="inline-flex h-7 items-center justify-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition"
-            >
-              Trước
-            </button>
-            <button
-              type="button"
-              disabled={(pagination.page || 1) >= (pagination.total_pages || 1) || loading}
-              onClick={() => loadPromotions((pagination.page || 1) + 1)}
-              className="inline-flex h-7 items-center justify-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition"
-            >
-              Sau
-            </button>
-          </div>
-        </div>
+        <ListFooter value={listSize} sizes={[15, 20, 50]} unit="chiến dịch" more={scrollList} count={scrollList.rows.length}
+          pagination={pagination} busy={loading} onPageChange={next => loadPromotions(next)} onSizeChange={size => { setListSize(size);  }} />
       </section>
 
       {/* Promotion Detail Drawer */}

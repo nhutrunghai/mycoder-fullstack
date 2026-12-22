@@ -1,10 +1,10 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { getWallet } from '../api/walletService.js'
 import useCurrentUser from '../hooks/useCurrentUser.js'
 import { queryKeys } from '../lib/queryKeys.js'
 import UserAvatar from './UserAvatar.jsx'
+import DashboardFunctionSearch from './DashboardFunctionSearch.jsx'
 import { profileText } from '../utils/profileText.js'
 
 const destinations = [
@@ -29,55 +29,12 @@ const employerDestinations = [
   { label: 'Thông báo', description: 'Thông báo nhà tuyển dụng', icon: 'notifications_none', to: '/employer-notifications', keywords: 'thong bao' },
 ]
 
-function normalize(value) {
-  return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim()
-}
-
 export default function CandidateDashboardHeader({ title, subtitle, leading, darkMode, onToggleTheme, employer = false }) {
   const { profile } = useCurrentUser()
-  const navigate = useNavigate()
-  const searchRef = useRef(null)
-  const rootRef = useRef(null)
-  const listId = useId()
-  const [query, setQuery] = useState('')
-  const [open, setOpen] = useState(false)
-  const [selected, setSelected] = useState(0)
   const wallet = useQuery({ queryKey: queryKeys.wallet.details, queryFn: getWallet })
   const balance = wallet.isError ? '—' : wallet.isLoading ? '...' : Number(wallet.data?.balance || 0).toLocaleString('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 })
   const displayName = profileText(profile?.fullName || profile?.username || 'Tài khoản')
   const shortcuts = employer ? employerDestinations : destinations
-  const matches = useMemo(() => {
-    const search = normalize(query)
-    return search ? shortcuts.filter((item) => normalize(`${item.label} ${item.description} ${item.keywords}`).includes(search)) : shortcuts
-  }, [query, shortcuts])
-
-  useEffect(() => {
-    const handleKey = (event) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault()
-        searchRef.current?.focus()
-        setOpen(true)
-      }
-      if (event.key === 'Escape') setOpen(false)
-    }
-    const handlePointer = (event) => {
-      if (!rootRef.current?.contains(event.target)) setOpen(false)
-    }
-    document.addEventListener('keydown', handleKey)
-    document.addEventListener('pointerdown', handlePointer)
-    return () => {
-      document.removeEventListener('keydown', handleKey)
-      document.removeEventListener('pointerdown', handlePointer)
-    }
-  }, [])
-
-  const goTo = (item) => {
-    if (!item) return
-    setOpen(false)
-    setQuery('')
-    setSelected(0)
-    navigate(item.to)
-  }
 
   return (
     <header className="candidate-dashboard-header">
@@ -90,53 +47,7 @@ export default function CandidateDashboardHeader({ title, subtitle, leading, dar
         )}
       </div>
       <div className="candidate-dashboard-header__actions">
-        <div className="candidate-dashboard-search-wrap" ref={rootRef}>
-          <div className="candidate-dashboard-search" role="search">
-            <span className="material-symbols-outlined" aria-hidden="true">search</span>
-            <input
-              ref={searchRef}
-              role="combobox"
-              aria-label="Tìm chức năng trong tài khoản"
-              aria-expanded={open}
-              aria-controls={listId}
-              aria-autocomplete="list"
-              aria-activedescendant={open && matches[selected] ? `${listId}-${selected}` : undefined}
-              placeholder="Tìm chức năng..."
-              value={query}
-              onFocus={() => setOpen(true)}
-              onBlur={(event) => {
-                if (!rootRef.current?.contains(event.relatedTarget)) setOpen(false)
-              }}
-              onChange={(event) => { setQuery(event.target.value); setSelected(0); setOpen(true) }}
-              onKeyDown={(event) => {
-                if (event.key === 'ArrowDown' && matches.length) { event.preventDefault(); setOpen(true); setSelected((current) => (current + 1) % matches.length) }
-                if (event.key === 'ArrowUp' && matches.length) { event.preventDefault(); setOpen(true); setSelected((current) => (current - 1 + matches.length) % matches.length) }
-                if (event.key === 'Enter' && open && matches[selected]) { event.preventDefault(); goTo(matches[selected]) }
-              }}
-            />
-          </div>
-          {open && (
-            <div className="candidate-dashboard-search-menu" id={listId} role="listbox" aria-label="Chức năng">
-              {matches.length ? matches.map((item, index) => (
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  onMouseDown={(event) => event.preventDefault()}
-                  id={`${listId}-${index}`}
-                  role="option"
-                  aria-selected={selected === index}
-                  className={selected === index ? 'is-selected' : ''}
-                  key={item.to}
-                  onMouseEnter={() => setSelected(index)}
-                  onClick={() => goTo(item)}
-                >
-                  <span className="material-symbols-outlined" aria-hidden="true">{item.icon}</span>
-                  <span><strong>{item.label}</strong><small>{item.description}</small></span>
-                </button>
-              )) : <p>Không tìm thấy chức năng phù hợp.</p>}
-            </div>
-          )}
-        </div>
+        <DashboardFunctionSearch items={shortcuts} />
         <Link
           to={employer ? '/employer-wallet' : '/wallet/top-up'}
           className="candidate-dashboard-header__wallet"

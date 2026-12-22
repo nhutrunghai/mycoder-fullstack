@@ -13,3 +13,9 @@
   - Optimized from the user-provided `banner7x10.png` on November 29, 2026.
   - Displayed as a linked career-search banner on the account settings page.
   - The full-resolution original is archived at `artifacts/home-banners/originals/career-opportunity-banner.png`.
+
+## Admin Console
+
+- `admin-avatar.jpg`: decorative stock portrait for the admin sidebar, not an account photo.
+  - Source: https://www.pexels.com/photo/220453/
+  - License: https://www.pexels.com/license/

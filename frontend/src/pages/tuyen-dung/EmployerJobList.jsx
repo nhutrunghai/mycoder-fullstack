@@ -1,9 +1,10 @@
+import ListSizeControl from '../../components/ListSizeControl.jsx'
+import useScrollList from '../../hooks/useScrollList.js'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Toast from '../../components/Toast.jsx'
 import {
   getCompanyJob,
-  getCompanyJobPromotions,
   getCompanyPromotionPlans,
   purchaseCompanyJobPromotion,
 } from '../../api/companyService.js'
@@ -11,9 +12,10 @@ import { loadEmployerJobApplications, loadEmployerJobsList, updateEmployerJobSta
 import { formatDate, statusOptions } from './employerData.js'
 import { formatCurrencyVi as formatMoney } from '../../utils/formatters.js'
 import { getPromotionTypeLabel } from '../../features/job-promotions/presentation.js'
+import './employer-job-list.css'
 
-const defaultJobsPerPage = 10
-const pageSizeOptions = [5, 10, 20, 50]
+const defaultJobsPerPage = 3
+const pageSizeOptions = [3, 5, 10, 20, 50]
 
 const statusApiMap = {
   'Đang hoạt động': 'open',
@@ -71,28 +73,6 @@ function getJobStatusClass(status) {
   }
 }
 
-function getJobModerationState(job) {
-  if (job?.moderationStatus === 'blocked') {
-    return {
-      isBlocked: true,
-      label: 'Admin đã chặn',
-      description: 'Tin này không hiển thị công khai dù trạng thái tuyển dụng vẫn còn mở.',
-      tone: 'border-rose-200 bg-rose-50 text-rose-700',
-      iconTone: 'bg-rose-100 text-rose-700',
-      icon: 'block',
-    }
-  }
-
-  return {
-    isBlocked: false,
-    label: 'Được phép hiển thị',
-    description: 'Tin được phép xuất hiện khi trạng thái tuyển dụng phù hợp.',
-    tone: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-    iconTone: 'bg-emerald-100 text-emerald-700',
-    icon: 'verified',
-  }
-}
-
 function formatCompactTime(value) {
   if (!value) return 'Chưa có cập nhật'
   const date = new Date(value)
@@ -116,96 +96,6 @@ function getPromotionBlockedReason(job, plans, plansLoading, plansError) {
   return ''
 }
 
-function buildStatCards({ jobs, pagination }) {
-  const totalApplicants = jobs.reduce((sum, job) => sum + Number(job.applicantsCount || 0), 0)
-  const activeJobs = jobs.filter((job) => job.rawStatus === 'open').length
-  const blockedJobs = jobs.filter((job) => job.moderationStatus === 'blocked').length
-  const totalJobs = Number(pagination.total || jobs.length)
-
-  return [
-    {
-      title: 'Tổng số Job',
-      value: String(totalJobs),
-      icon: 'description',
-      iconTone: 'bg-blue-50 text-[#2563EB]',
-    },
-    {
-      title: 'Đang đăng tuyển',
-      value: String(activeJobs),
-      icon: 'campaign',
-      iconTone: 'bg-emerald-50 text-[#22C55E]',
-    },
-    {
-      title: 'Tổng ứng viên',
-      value: String(totalApplicants),
-      icon: 'group',
-      iconTone: 'bg-cyan-50 text-cyan-700',
-    },
-    {
-      title: 'Bị admin chặn',
-      value: String(blockedJobs),
-      icon: 'block',
-      iconTone: 'bg-rose-50 text-rose-700',
-    },
-  ]
-}
-
-function MetaBlock({ label, value }) {
-  const tone =
-    label === 'Ngày đăng'
-      ? 'bg-blue-50 text-blue-600'
-      : label === 'Hạn chót'
-        ? 'bg-amber-50 text-amber-600'
-        : 'bg-emerald-50 text-emerald-600'
-
-  return (
-    <div className="rounded-lg border border-slate-200/80 bg-slate-50 px-3 py-1.5">
-      <div className="flex items-center gap-2">
-        <span className={`material-symbols-outlined flex h-6 w-6 items-center justify-center rounded-md text-[15px] ${tone}`}>
-          {label === 'Ngày đăng' ? 'calendar_month' : label === 'Hạn chót' ? 'event_busy' : 'group'}
-        </span>
-        <p className="text-[12px] font-semibold text-slate-500">{label}</p>
-      </div>
-      <p className="mt-1 text-[12px] font-semibold text-slate-700">{value}</p>
-    </div>
-  )
-}
-
-function JobAttributePill({ icon, value, tone }) {
-  if (!value) return null
-
-  return (
-    <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12px] font-semibold text-slate-700">
-      <span className={`material-symbols-outlined flex h-5 w-5 items-center justify-center rounded-md text-[14px] ${tone}`}>
-        {icon}
-      </span>
-      {value}
-    </span>
-  )
-}
-
-function CompactMetaBlock({ label, value, order }) {
-  return (
-    <div className="rounded-lg border border-slate-200/80 bg-slate-50 px-3 py-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[12px] font-semibold text-slate-500">{label}</p>
-        <span className="text-[11px] font-semibold text-slate-300">{order}</span>
-      </div>
-      <p className="mt-1.5 text-[12px] font-semibold leading-5 text-slate-700">{value}</p>
-    </div>
-  )
-}
-
-function CompactJobAttributePill({ value }) {
-  if (!value) return null
-
-  return (
-    <span className="inline-flex min-h-8 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-[12px] font-semibold leading-4 text-slate-700">
-      {value}
-    </span>
-  )
-}
-
 function JobActionButton({ icon, label, className, ...props }) {
   return (
     <button
@@ -213,7 +103,7 @@ function JobActionButton({ icon, label, className, ...props }) {
       className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold whitespace-nowrap transition ${className}`}
       {...props}
     >
-      <span className="material-symbols-outlined text-[15px]">{icon}</span>
+      <span aria-hidden="true" className="material-symbols-outlined text-[15px]">{icon}</span>
       <span>{label}</span>
     </button>
   )
@@ -468,7 +358,7 @@ export default function EmployerJobList() {
   const navigate = useNavigate()
   const location = useLocation()
   const [jobs, setJobs] = useState([])
-  const [keyword, setKeyword] = useState('')
+  const [keyword, setKeyword] = useState(() => new URLSearchParams(location.search).get('keyword') || '')
   const [status, setStatus] = useState(statusOptions[0])
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(defaultJobsPerPage)
@@ -486,7 +376,10 @@ export default function EmployerJobList() {
   const [promotionPlans, setPromotionPlans] = useState([])
   const [plansLoading, setPlansLoading] = useState(true)
   const [plansError, setPlansError] = useState('')
-  const [activePromotionsByJobId, setActivePromotionsByJobId] = useState({})
+  const [stats, setStats] = useState(null)
+  const [level, setLevel] = useState('')
+  const [sort, setSort] = useState('newest')
+  const [revision, setRevision] = useState(0)
   const [promotionModalJob, setPromotionModalJob] = useState(null)
   const [promotionSubmitting, setPromotionSubmitting] = useState(false)
 
@@ -499,13 +392,16 @@ export default function EmployerJobList() {
       try {
         const data = await loadEmployerJobsList({
           page: currentPage,
-          limit: pageSize,
+          limit: pageSize === 'all' ? 20 : pageSize,
           status: statusApiMap[status],
           keyword,
+          level,
+          sort,
         })
         if (!active) return
         setJobs(data.jobs)
         setPagination(data.pagination)
+        setStats(data.stats)
       } catch (loadError) {
         if (!active) return
         setJobs([])
@@ -520,7 +416,7 @@ export default function EmployerJobList() {
       active = false
       window.clearTimeout(timeoutId)
     }
-  }, [currentPage, keyword, pageSize, status])
+  }, [currentPage, keyword, pageSize, status, level, sort, revision])
 
   useEffect(() => {
     setHighlightId(location.state?.createdJobId ?? location.state?.updatedJobId ?? location.state?.focusJobId ?? null)
@@ -566,36 +462,18 @@ export default function EmployerJobList() {
     }
   }, [])
 
-  useEffect(() => {
-    let active = true
-
-    getCompanyJobPromotions({
-      status: 'active',
-      page: 1,
-      limit: 100,
-    })
-      .then((data) => {
-        if (!active) return
-        const nextMap = {}
-        ;(data.items || []).forEach((item) => {
-          if (item?.job_id) {
-            nextMap[item.job_id] = item
-          }
-        })
-        setActivePromotionsByJobId(nextMap)
-      })
-      .catch(() => {
-        if (active) setActivePromotionsByJobId({})
-      })
-
-    return () => {
-      active = false
-    }
-  }, [jobs])
-
-  const currentJobs = jobs
-  const statCards = useMemo(() => buildStatCards({ jobs, pagination }), [jobs, pagination])
+  const statCards = [
+    ['Tổng tin tuyển dụng', stats?.total, 'Tất cả tin đã tạo'],
+    ['Đang đăng tuyển', stats?.visible, 'Đang hiển thị trên website'],
+    ['Tổng số hồ sơ', stats?.applications, 'Đơn ứng tuyển đã nhận'],
+    ['Tin đang quảng cáo', stats?.promoted, 'Đang được ưu tiên hiển thị'],
+  ]
   const totalJobs = Number(pagination.total || 0)
+  const more = useScrollList({
+    enabled: pageSize === 'all' && !isLoading && !error && pagination.limit === 20 && pagination.page === 1,
+    rows: jobs, pagination, scope: JSON.stringify([keyword,status,level,sort,revision]),
+    loadPage: async page => (await loadEmployerJobsList({ page, limit:20, status:statusApiMap[status], keyword, level, sort })).jobs,
+  })
   const totalPages = Math.max(1, Number(pagination.total_pages || 1))
   const paginationItems = useMemo(() => buildPaginationItems(currentPage, totalPages), [currentPage, totalPages])
 
@@ -632,12 +510,7 @@ export default function EmployerJobList() {
       const result = await purchaseCompanyJobPromotion(promotionModalJob.backendId, payload)
       const promotion = result?.promotion
 
-      if (promotion?.job_id) {
-        setActivePromotionsByJobId((current) => ({
-          ...current,
-          [promotion.job_id]: promotion,
-        }))
-      }
+      setRevision(value => value + 1)
 
       setPromotionModalJob(null)
       setToast({
@@ -674,7 +547,8 @@ export default function EmployerJobList() {
             : item,
         ),
       )
-      setToast({ type: 'success', message: `Đã cập nhật trạng thái job "${job.title}".` })
+      setRevision(value => value + 1)
+      setToast({ type: 'success', message: `Đã cập nhật trạng thái tin "${job.title}".` })
     } catch (updateError) {
       setToast({ type: 'error', message: updateError.message || 'Không thể cập nhật trạng thái job.' })
     } finally {
@@ -785,347 +659,75 @@ export default function EmployerJobList() {
         onSubmit={handleSubmitPromotionPurchase}
       />
 
-      <div>
-
-
-        <div className="space-y-4 px-4 py-5 lg:space-y-5 lg:px-6 lg:py-8">
-          {error && (
-            <section className="rounded-lg border border-rose-200 bg-rose-50 px-5 py-4 text-sm font-semibold text-rose-700 shadow-sm">
-              {error}
-            </section>
-          )}
-
-          <section className="flex flex-wrap justify-end gap-3">
-
-            <Link
-              to="/employer-post-job"
-              className="inline-flex h-11 w-full items-center justify-center rounded-lg bg-[#2563EB] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 sm:w-auto"
-            >
-              <span className="material-symbols-outlined mr-2 text-[18px]">add_circle</span>
-              Tạo job mới
-            </Link>
-          </section>
-
-          <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-4">
-            {statCards.map((card) => (
-              <article key={card.title} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm lg:p-5">
-                <div className={`flex h-10 w-10 items-center justify-center rounded-lg lg:h-11 lg:w-11 ${card.iconTone}`}>
-                  <span className="material-symbols-outlined text-[20px]">{card.icon}</span>
-                </div>
-                <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 lg:mt-4 lg:text-xs">{card.title}</p>
-                <p className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 lg:mt-1.5 lg:text-3xl">{card.value}</p>
-              </article>
-            ))}
-          </section>
-
-          <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.4fr)_220px_280px]">
-              <label className="relative block">
-                <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">search</span>
-                <input
-                  type="text"
-                  value={keyword}
-                  onChange={(event) => {
-                    setKeyword(event.target.value)
-                    setCurrentPage(1)
-                  }}
-                  placeholder="Tìm kiếm tên công việc..."
-                  className="h-11 w-full rounded-lg border border-slate-200 bg-slate-50 pl-12 pr-4 text-[15px] outline-none transition focus:border-blue-300 focus:bg-white focus:ring-2 focus:ring-blue-100"
-                />
-              </label>
-
-              <div className="relative">
-                <select
-                  value={status}
-                  onChange={(event) => {
-                    setStatus(event.target.value)
-                    setCurrentPage(1)
-                  }}
-                  className="h-11 w-full appearance-none rounded-lg border border-slate-200 bg-slate-50 px-4 text-[15px] outline-none transition focus:border-blue-300 focus:bg-white focus:ring-2 focus:ring-blue-100"
-                >
-                  {statusOptions.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-                <span className="material-symbols-outlined pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-slate-400">expand_more</span>
-              </div>
-
-              <label className="flex h-11 items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-600">
-                <span className="shrink-0 whitespace-nowrap">Hiển thị</span>
-                <select
-                  value={pageSize}
-                  onChange={(event) => {
-                    setPageSize(Number(event.target.value))
-                    setCurrentPage(1)
-                  }}
-                  className="h-full w-[170px] shrink-0 bg-transparent px-2 text-left text-sm font-semibold text-slate-700 outline-none"
-                >
-                  {pageSizeOptions.map((option) => (
-                    <option key={option} value={option}>
-                      {option}/trang
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </section>
-
-          <section className="space-y-2.5">
-            {isLoading && (
-              <div className="rounded-lg border border-slate-200 bg-white px-5 py-4 text-sm font-semibold text-slate-400 shadow-sm">
-                Đang tải danh sách job từ backend...
-              </div>
-            )}
-
-            {!isLoading && currentJobs.length === 0 && (
-              <section className="rounded-lg border border-slate-200 bg-white px-8 py-14 text-center shadow-sm">
-                <div className="mx-auto flex max-w-md flex-col items-center">
-                  <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-lg bg-slate-100 text-slate-400">
-                    <span className="material-symbols-outlined text-[28px]">work_off</span>
-                  </div>
-                  <p className="text-lg font-bold text-slate-800">Không tìm thấy công việc phù hợp</p>
-                </div>
-              </section>
-            )}
-
-            {currentJobs.map((job) => {
-              const isNew = highlightId === job.id
-              const moderationState = getJobModerationState(job)
-              const activePromotion = activePromotionsByJobId[job.backendId || job.id]
-
-              return (
-                <article
-                  key={job.id}
-                  className={`rounded-lg border px-4 py-4 shadow-sm transition lg:px-5 ${
-                    moderationState.isBlocked
-                      ? 'border-rose-200 bg-rose-50/35 hover:border-rose-300'
-                      : isNew
-                        ? 'border-blue-200 bg-white shadow-blue-100/40'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
-                  }`}
-                >
-                  <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-                    <div className="min-w-0 flex-1 space-y-3">
-                      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2.5">
-                            <h3 className="text-[17px] font-extrabold tracking-tight text-slate-900 sm:text-[18px]">{job.title}</h3>
-                            {isNew && (
-                              <span className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-blue-700">
-                                Mới
-                              </span>
-                            )}
-                            {activePromotion && (
-                              <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-emerald-700">
-                                Đang được quảng cáo
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-2 flex flex-wrap gap-2">
-                            <CompactJobAttributePill value={job.department} />
-                            <CompactJobAttributePill value={job.type} />
-                            <CompactJobAttributePill value={job.location} />
-                          </div>
-                        </div>
-
-                        <div className="flex w-full flex-row flex-wrap items-center gap-2 sm:w-auto sm:flex-col sm:items-end">
-                          <div className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-[11px] font-semibold ${moderationState.tone}`}>
-                            <span className={`material-symbols-outlined rounded-md text-[14px] ${moderationState.iconTone}`}>{moderationState.icon}</span>
-                            {moderationState.label}
-                          </div>
-                          <div className={`inline-flex rounded-lg border px-3 py-1 text-[11px] font-semibold ${getJobStatusClass(job.status)}`}>
-                            Tuyển dụng: {job.status}
-                          </div>
-                        </div>
-                      </div>
-
-                      {moderationState.isBlocked && (
-                        <div className="flex flex-col gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2.5 text-[12px] font-semibold leading-5 text-rose-700 sm:flex-row sm:items-center sm:justify-between">
-                          <span>{moderationState.description}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenBlockedReason(job)}
-                            className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-3 text-[11px] font-bold text-rose-700 transition hover:bg-rose-100"
-                          >
-                            <span className="material-symbols-outlined mr-1 text-[14px]">info</span>
-                            Xem lý do
-                          </button>
-                        </div>
-                      )}
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
-                        <CompactMetaBlock label="Ngày đăng" value={formatDate(job.postedAt)} order="01" />
-                        <CompactMetaBlock label="Hạn chót" value={formatDate(job.deadline)} order="02" />
-                        <CompactMetaBlock label="Ứng viên" value={`${Number(job.applicantsCount || 0)} hồ sơ`} order="03" />
-                      </div>
-
-                      <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-3 sm:px-4">
-                        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                          <div className="flex min-w-0 items-start gap-3">
-                            <div className="flex -space-x-2">
-                              {job.applicants.length > 0 ? (
-                                job.applicants.slice(0, 3).map((applicant) => (
-                                  <div
-                                    key={`${job.id}-${applicant.applicationId || applicant.name}`}
-                                    className={`flex h-8 w-8 items-center justify-center rounded-full border-2 border-white text-[11px] font-bold shadow-sm ${applicant.tone}`}
-                                    title={applicant.name}
-                                  >
-                                    {applicant.initials}
-                                  </div>
-                                ))
-                              ) : (
-                                <div className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-slate-100 text-[11px] font-bold text-slate-500 shadow-sm">
-                                  0
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="min-w-0">
-                              <p className="text-[12px] font-semibold text-slate-500">Hồ sơ gần nhất</p>
-                              <p className="mt-1 truncate text-[13px] font-semibold text-slate-700">
-                                {job.latestApplication ? job.latestApplication.name : 'Chưa có ứng viên'}
-                              </p>
-                              <p className="mt-0.5 text-[12px] text-slate-500">
-                                {job.latestApplication
-                                  ? `${job.latestApplication.statusLabel} • ${formatCompactTime(job.latestApplication.updatedAt || job.latestApplication.appliedAt)}`
-                                  : 'Khi có hồ sơ mới, hệ thống sẽ hiển thị ở đây.'}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2 lg:flex lg:min-w-[520px] lg:flex-nowrap">
-                            <JobActionButton
-                              icon="groups"
-                              label="Danh sách hồ sơ"
-                              onClick={() => handleOpenPreview(job)}
-                              className="border-blue-100 bg-blue-50 text-blue-700 hover:border-blue-200 hover:bg-blue-100 lg:flex-1"
-                            />
-                            <JobActionButton
-                              icon="edit"
-                              label="Chỉnh sửa"
-                              onClick={() => handleEditJob(job)}
-                              className="border-amber-100 bg-amber-50 text-amber-700 hover:border-amber-200 hover:bg-amber-100 lg:flex-1"
-                            />
-                            <JobActionButton
-                              icon={activePromotion ? 'rocket_launch' : 'local_fire_department'}
-                              label={activePromotion ? 'Xem quảng cáo' : 'Mua quảng cáo'}
-                              onClick={() => {
-                                if (activePromotion?._id) {
-                                  navigate(`/employer-job-promotions/${activePromotion._id}`)
-                                  return
-                                }
-                                handleOpenPromotionPurchase(job)
-                              }}
-                              className="border-violet-100 bg-violet-50 text-violet-700 hover:border-violet-200 hover:bg-violet-100 lg:flex-1"
-                            />
-                            <JobActionButton
-                              icon="content_copy"
-                              label="Tạo tin tương tự"
-                              onClick={() => navigate('/employer-post-job', { state: { copyJobId: job.backendId || job.id } })}
-                              className="border-slate-200 bg-white text-slate-700 hover:bg-slate-50 lg:flex-1"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <aside className="w-full xl:w-[220px]">
-                      <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
-                        <div className="flex items-center justify-between gap-3">
-                          <p className="text-[12px] font-semibold text-slate-500">Cập nhật trạng thái</p>
-                          {statusUpdatingId === job.id && <span className="text-[11px] font-medium text-blue-600">Đang lưu...</span>}
-                        </div>
-
-                        {moderationState.isBlocked && (
-                          <div className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold leading-4 text-rose-700">
-                            Quyền hiển thị đang bị admin khóa. Các nút dưới đây chỉ đổi trạng thái tuyển dụng nội bộ.
-                          </div>
-                        )}
-
-                        {activePromotion ? (
-                          <div className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold leading-4 text-emerald-700">
-                            Gói {getPromotionTypeLabel(activePromotion.type)} đang chạy đến {formatDate(activePromotion.ends_at)}.
-                          </div>
-                        ) : null}
-
-                        <div className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-1">
-                          {editableJobStatuses.map((item) => {
-                            const active = (job.rawStatus || 'draft') === item.value
-
-                            return (
-                              <button
-                                key={item.value}
-                                type="button"
-                                disabled={statusUpdatingId === job.id || job.rawStatus === 'expired' || active}
-                                onClick={() => handleJobStatusChange(job, item.value)}
-                                className={`inline-flex h-9 items-center justify-between rounded-lg border px-3 text-[13px] font-semibold transition ${
-                                  active
-                                    ? 'border-slate-900 bg-slate-900 text-white'
-                                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-white'
-                                } disabled:cursor-not-allowed disabled:opacity-100`}
-                              >
-                                <span>{item.label}</span>
-                                {active && <span className="material-symbols-outlined text-[16px]">check</span>}
-                              </button>
-                            )
-                          })}
-                        </div>
-                      </div>
-                    </aside>
-                  </div>
-                </article>
-              )
-            })}
-          </section>
-
-          <section className="rounded-lg border border-slate-200 bg-white px-4 py-4 shadow-sm lg:px-5">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">Tổng số công việc: {totalJobs}</p>
-
-              <div className="flex flex-wrap items-center justify-start gap-2 lg:justify-end">
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-                  disabled={currentPage === 1}
-                  className="inline-flex h-10 min-w-[44px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <span className="material-symbols-outlined text-[18px]">chevron_left</span>
-                </button>
-
-                {paginationItems.map((item, index) =>
-                  item === 'ellipsis' ? (
-                    <span key={`ellipsis-${index}`} className="px-2 text-sm font-semibold text-slate-400">
-                      ...
-                    </span>
-                  ) : (
-                    <button
-                      key={item}
-                      type="button"
-                      onClick={() => setCurrentPage(item)}
-                      className={`h-10 min-w-[44px] rounded-lg border px-3 text-sm font-semibold transition ${
-                        currentPage === item
-                          ? 'border-slate-900 bg-slate-900 text-white'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      {item}
-                    </button>
-                  ),
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-                  disabled={currentPage === totalPages}
-                  className="inline-flex h-10 min-w-[88px] items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          </section>
+      <div className="ej-list">
+        <section className="ej-kpis" aria-label="Thống kê tin tuyển dụng">
+          {statCards.map(([label, number, caption]) => <article key={label}>
+            <div className="ej-kpi-title"><h2>{label}</h2>{label === 'Tin đang quảng cáo' && number > 0 && <span className="ej-kpi-badge">{number} tin nổi bật</span>}</div><strong>{number ?? '–'}</strong><p>{caption}</p>
+          </article>)}
+        </section>
+        <div className="ej-tools">
+          <nav className="ej-tabs" aria-label="Lọc theo trạng thái">
+            {statusOptions.filter(label => statusApiMap[label] !== 'expired' || stats?.by_status?.expired || status === label).map(label =>
+              <button key={label} type="button" aria-pressed={status === label} onClick={() => { setStatus(label); setCurrentPage(1) }}>
+                {statusApiMap[label] ? label : 'Tất cả'} ({stats ? stats.by_status[statusApiMap[label]] ?? (statusApiMap[label] ? 0 : stats.total) : '–'})
+              </button>)}
+          </nav>
+          <div className="ej-filters">
+            <label className="ej-search"><span aria-hidden="true" className="material-symbols-outlined">search</span>
+              <input aria-label="Tìm tin tuyển dụng" type="search" maxLength={100} value={keyword} placeholder="Tìm kiếm theo tên công việc, từ khóa..." onChange={e=>{setKeyword(e.target.value);setCurrentPage(1)}}/>
+            </label>
+            <label>Trạng thái: <select aria-label="Trạng thái" value={status} onChange={e=>{setStatus(e.target.value);setCurrentPage(1)}}>
+              {statusOptions.map(label=><option key={label} value={label}>{statusApiMap[label] ? label : 'Tất cả'}</option>)}</select></label>
+            <label>Cấp bậc: <select aria-label="Cấp bậc" value={level} onChange={e=>{setLevel(e.target.value);setCurrentPage(1)}}>
+              <option value="">Tất cả</option>{['Intern','Fresher','Junior','Middle','Senior','Lead','Manager'].map(name=><option key={name} value={name.toLowerCase()}>{name}</option>)}</select></label>
+            <label>Sắp xếp: <select aria-label="Sắp xếp" value={sort} onChange={e=>{setSort(e.target.value);setCurrentPage(1)}}>
+              <option value="newest">Mới nhất</option><option value="views">Lượt xem cao nhất</option><option value="updated">Mới cập nhật</option></select></label>
+            <Link className="ej-primary" to="/employer-post-job"><span aria-hidden="true" className="material-symbols-outlined">add</span>Đăng tin tuyển dụng mới</Link>
+          </div>
         </div>
+        <section className="ej-results" aria-label="Danh sách tin tuyển dụng" aria-busy={isLoading}>
+          {error ? <p role="alert" className="ej-message">{error} <button onClick={()=>setRevision(n=>n+1)}>Thử lại</button></p>
+            : isLoading ? <p role="status" className="ej-message">Đang tải tin tuyển dụng…</p>
+            : !more.rows.length ? <p className="ej-message">Không tìm thấy tin tuyển dụng.</p> : more.rows.map(job=>{
+              const blocked = job.moderationStatus === 'blocked'
+              return <article key={job.id} className={`ej-row ${highlightId === job.id ? 'ej-highlight' : ''}`}>
+                <div className="ej-info">
+                  <div className="ej-title"><h3>{job.title}</h3>{job.promotion && <span className="ej-promo"><i className="material-symbols-outlined" aria-hidden="true">local_fire_department</i>Đang quảng cáo</span>}</div>
+                  <div className="ej-tags">{[job.level,job.type,job.location].filter(Boolean).map((value,i)=><span key={i}>{value}</span>)}
+                    {job.promotion && <small>{getPromotionTypeLabel(job.promotion.type)} đến {formatDate(job.promotion.ends_at)}</small>}
+                  </div>
+                  <p>Ngày đăng: {formatDate(job.postedAt)} <b aria-hidden="true">·</b> Hạn nộp: {formatDate(job.deadline)}</p>
+                  <div className="ej-badges"><span className={`ej-status ${getJobStatusClass(job.status)}`}>● {job.status}</span>
+                    {blocked ? <button className="ej-blocked" onClick={()=>handleOpenBlockedReason(job)}>Bị chặn · Xem lý do</button> : <span className="ej-approved"><i className="material-symbols-outlined" aria-hidden="true">check_circle</i> Đã duyệt</span>}
+                  </div>
+                </div>
+                <div className="ej-metrics">
+                  <div><small>Ứng viên</small><strong>{job.applicantsCount}</strong> hồ sơ
+                    {job.applicantsCount > 0 && <button onClick={()=>handleOpenPreview(job)}>Xem {job.applicantsCount} hồ sơ →</button>}</div>
+                  <div><small>Lượt xem</small><strong>{job.views.toLocaleString('vi-VN')}</strong> lượt</div>
+                  <div><small>Lượt nộp</small><strong>{job.applicantsCount}</strong> đơn</div>
+                </div>
+                <div className="ej-actions">
+                  <select aria-label={`Trạng thái tin ${job.title}`} value={job.rawStatus} disabled={statusUpdatingId === job.id || job.rawStatus === 'expired'} onChange={e=>handleJobStatusChange(job,e.target.value)}>
+                    {job.rawStatus === 'expired' && <option value="expired">Hết hạn</option>}
+                    {editableJobStatuses.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}
+                  </select>
+                  <div className="ej-buttons">
+                    <JobActionButton icon="group" label={`Xem hồ sơ (${job.applicantsCount})`} className="ej-review" onClick={()=>handleOpenPreview(job)}/>
+                    <JobActionButton icon="edit" label="Sửa tin" className="" onClick={()=>handleEditJob(job)}/>
+                    <JobActionButton icon="campaign" label="Quảng cáo" className="" onClick={()=>job.promotion ? navigate(`/employer-job-promotions/${job.promotion._id}`) : handleOpenPromotionPurchase(job)}/>
+                  </div>
+                </div>
+              </article>
+            })}
+        </section>
+        <footer className="ej-footer">
+          <span>{pageSize === 'all' ? `Đã tải ${more.rows.length} / ${totalJobs} tin tuyển dụng` : totalJobs ? `Hiển thị ${(currentPage-1)*pageSize+1} - ${Math.min(currentPage*pageSize,totalJobs)} trong ${totalJobs} tin tuyển dụng` : '0 tin tuyển dụng'}</span>
+          {pageSize !== 'all' && <nav aria-label="Phân trang"><button disabled={currentPage===1} onClick={()=>setCurrentPage(n=>n-1)}>‹ Trước</button>
+            {paginationItems.map((item,i)=>item==='ellipsis'?<span key={`gap-${i}`}>…</span>:<button key={item} aria-current={item===currentPage?'page':undefined} onClick={()=>setCurrentPage(item)}>{item}</button>)}
+            <button disabled={currentPage>=totalPages} onClick={()=>setCurrentPage(n=>n+1)}>Sau ›</button></nav>}
+          <ListSizeControl value={pageSize} sizes={pageSizeOptions} unit="tin" more={more} onChange={value=>{setPageSize(value);setCurrentPage(1)}} />
+        </footer>
       </div>
     </div>
   )

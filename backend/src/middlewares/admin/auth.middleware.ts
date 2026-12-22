@@ -73,5 +73,7 @@ export const adminAuthMiddleware = async (req: Request, res: Response, next: Nex
     maxAge: env.ADMIN_SESSION_TTL * 1000,
     path: '/api/v1/admin'
   })
+  res.cookie('job_view_admin', '1', { path: '/api/v1/jobs', httpOnly: true, secure: env.ADMIN_COOKIE_SECURE,
+    sameSite: env.ADMIN_COOKIE_SAME_SITE, maxAge: env.ADMIN_SESSION_TTL * 1000 })
   next()
 }
