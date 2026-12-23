@@ -11,7 +11,7 @@ import UserAvatar from '../components/UserAvatar.jsx'
 import useCurrentUser from '../hooks/useCurrentUser.js'
 import { useFavoriteStore } from '../stores/useFavoriteStore.js'
 import { hasAccessToken } from '../config/api.js'
-import { applyToJob, loadJobDetail, loadOtherJobDetails, loadUserUploadedCvs, searchPublicJobs, withdrawAppliedJob } from '../data/apiClient.js'
+import { applyToJob, loadJobDetail, loadOtherJobDetails, loadSimilarJobs, loadUserUploadedCvs, searchPublicJobs, withdrawAppliedJob } from '../data/apiClient.js'
 import './job-detail.css'
 import { recordJobView } from '../data/apiClient.js'
 
@@ -144,16 +144,24 @@ export default function JobDetail() {
         const primaryCategoryId = jobData.categoryIds?.[0]
         let relatedJobs = []
 
+        try {
+          relatedJobs = await loadSimilarJobs(jobData.id, { limit: 6 })
+        } catch {
+          relatedJobs = []
+        }
+
         if (primaryCategoryId) {
-          try {
-            const relatedResult = await searchPublicJobs({
-              category_id: primaryCategoryId,
-              page: 1,
-              limit: 6,
-            })
-            relatedJobs = (relatedResult.jobs || []).filter((item) => item.id !== jobData.id)
-          } catch {
-            relatedJobs = []
+          if (!relatedJobs.length) {
+            try {
+              const relatedResult = await searchPublicJobs({
+                category_id: primaryCategoryId,
+                page: 1,
+                limit: 6,
+              })
+              relatedJobs = (relatedResult.jobs || []).filter((item) => item.id !== jobData.id)
+            } catch {
+              relatedJobs = []
+            }
           }
         }
 

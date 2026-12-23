@@ -43,6 +43,10 @@ class DatabaseService {
     }
   }
 
+  async close() {
+    await this.client.close()
+  }
+
   get users(): Collection<User> {
     return this.db.collection(env.DB_USER_NAME)
   }

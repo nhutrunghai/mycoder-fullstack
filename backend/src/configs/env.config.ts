@@ -75,6 +75,11 @@ const envSchema = z.object({
   EMBEDDING_API_URL: z
     .url({ message: 'EMBEDDING_API_URL phải là một đường dẫn hợp lệ' })
     .default('http://localhost:8000'),
+  // Recommender
+  GORSE_ENABLED: z.preprocess((value) => value === 'true' || value === true, z.boolean()).default(false),
+  GORSE_API_URL: z.url({ message: 'GORSE_API_URL phải là một đường dẫn hợp lệ' }).default('http://localhost:8088'),
+  GORSE_API_KEY: z.string().min(1).default('jobgo-gorse-dev-key'),
+  GORSE_TIMEOUT_MS: z.coerce.number().min(100).max(30000).default(1500),
   // Hugging Face
   HUGGINGFACE_API_KEY: z.string().min(1, { message: 'Không tồn tại HUGGINGFACE_API_KEY' }).optional(),
   // LLM provider

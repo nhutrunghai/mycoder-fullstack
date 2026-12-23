@@ -4,6 +4,7 @@ import { ObjectId } from 'mongodb'
 import databaseService from '~/configs/database.config'
 import RedisService from '~/configs/redis.config'
 import { JobModerationStatus, JobStatus, UserRole } from '~/constants/enums'
+import recsysSyncService from '~/services/recsys/recsys-sync.service.js'
 
 const cookieName = 'job_view_guest'
 const guestIdPattern = /^[a-f0-9-]{36}$/i
@@ -40,5 +41,8 @@ export async function recordJobView(req: Request, res: Response) {
   const key = `job-view:${job._id}:${user ? `user:${user.userId}` : `guest:${guest}`}`
   if (!await redis.set(key, '1', 'EX', 1800, 'NX')) return skip()
   const result = await databaseService.jobs.updateOne(filter, { $inc: { view_count: 1 } })
+  if (result.modifiedCount === 1 && user?.role === UserRole.CANDIDATE) {
+    recsysSyncService.recordFeedback(user.userId, job._id, 'read')
+  }
   return res.json({ counted: result.modifiedCount === 1 })
 }

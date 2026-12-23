@@ -14,6 +14,7 @@ import {
 import JobApplication from '~/models/schema/client/jobApplications.schema'
 import jobApplicationService from '~/services/client/job-application.service'
 import notificationService from '~/services/client/notification.service'
+import recsysSyncService from '~/services/recsys/recsys-sync.service.js'
 
 const applicationStatusLabelMap: Record<JobApplicationStatus, string> = {
   [JobApplicationStatus.SUBMITTED]: 'Đã nộp hồ sơ',
@@ -80,6 +81,7 @@ export const applyJobController = async (
         }
       })
     }
+    recsysSyncService.recordFeedback(userId, job._id, 'apply')
 
     return res.status(StatusCodes.OK).json({
       status: 'success',
@@ -121,6 +123,7 @@ export const applyJobController = async (
       }
     })
   }
+  recsysSyncService.recordFeedback(userId, job._id, 'apply')
 
   return res.status(StatusCodes.CREATED).json({
     status: 'success',

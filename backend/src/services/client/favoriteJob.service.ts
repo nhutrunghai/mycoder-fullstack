@@ -2,6 +2,7 @@ import { ObjectId } from 'mongodb'
 import databaseService from '~/configs/database.config.js'
 import { JobModerationStatus, JobStatus } from '~/constants/enums.js'
 import FavoriteJob from '~/models/schema/client/favoriteJobs.schema.js'
+import recsysSyncService from '~/services/recsys/recsys-sync.service.js'
 
 class FavoriteJobService {
   async saveFavoriteJob({
@@ -26,6 +27,7 @@ class FavoriteJobService {
     })
 
     const result = await databaseService.favoriteJobs.insertOne(favoriteJob)
+    recsysSyncService.recordFeedback(userId, jobId, 'save')
 
     return {
       _id: result.insertedId,
@@ -44,6 +46,7 @@ class FavoriteJobService {
       user_id: userId,
       job_id: jobId
     })
+    recsysSyncService.removeFeedback(userId, jobId, 'save')
 
     return {
       job_id: jobId,

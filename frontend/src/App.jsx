@@ -18,7 +18,7 @@ import useActiveHomePromotions from './components/home/useActiveHomePromotions.j
 import LocationSelect from './components/home/LocationSelect.jsx'
 import useCurrentUser from './hooks/useCurrentUser.js'
 import { useFavoriteStore } from './stores/useFavoriteStore.js'
-import { loadFeaturedJobs, loadHomeMeta, loadLatestJobs } from './data/apiClient.js'
+import { loadFeaturedJobs, loadHomeMeta, loadHomeRecommendations, loadLatestJobs } from './data/apiClient.js'
 import './home.css'
 
 const PAGE_LIMIT = 9
@@ -130,7 +130,18 @@ function batchForPage(source, page) {
   return source === 'latest' ? Math.ceil(page / 2) : page
 }
 
-function homeJobsQuery(source, page, filters = {}) {
+function homeJobsQuery(source, page, filters = {}, userKey = 'guest') {
+  if (source === 'recommended' || source === 'popular') {
+    return {
+      queryKey: ['recommendations', 'home', source, userKey, { page, filters }],
+      queryFn: async () => {
+        const result = await loadHomeRecommendations({ page, limit: PAGE_LIMIT, filters })
+        return result[source === 'popular' ? 'popular' : 'personalized']
+      },
+      staleTime: 60000,
+      retry: 1,
+    }
+  }
   const limit = source === 'latest' ? LATEST_BATCH : PAGE_LIMIT
   const batch = batchForPage(source, page)
   return {
@@ -174,7 +185,7 @@ export default function App() {
   const [location, setLocation] = useState('')
   const [categories, setCategories] = useState([])
   const [showcaseCategories, setShowcaseCategories] = useState([])
-  const [{ mode, page }, setSelection] = useState({ mode: 'companies', page: 1 })
+  const [{ mode, page }, setSelection] = useState({ mode: 'recommended', page: 1 })
   const [filter, setFilter] = useState({ dimension: 'location', value: '' })
   const filters = useMemo(() => getHomeJobParams(filter.dimension, filter.value), [filter])
   const [isReducedMotion, setIsReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -184,8 +195,20 @@ export default function App() {
   const [isJobsVisible, setIsJobsVisible] = useState(false)
   const [isDocumentVisible, setIsDocumentVisible] = useState(() => !document.hidden)
   const [favoriteError, setFavoriteError] = useState('')
-  const source = mode === 'companies' ? 'latest' : mode
-  const jobsQuery = useQuery(homeJobsQuery(source, page, filters))
+  const source = mode === 'recommended' || mode === 'popular' ? mode : mode === 'companies' ? 'latest' : mode
+  const userKey = session.isAuthenticated
+    ? String(session.profile?.id || session.profile?._id || 'authenticated')
+    : 'guest'
+  const sectionTitle = mode === 'recommended'
+    ? 'Việc làm phù hợp với bạn'
+    : mode === 'popular'
+      ? 'Việc làm phổ biến'
+      : mode === 'companies'
+        ? 'Việc làm đang tuyển'
+        : mode === 'latest'
+          ? 'Việc làm mới nhất'
+          : 'Việc làm nổi bật'
+  const jobsQuery = useQuery(homeJobsQuery(source, page, filters, userKey))
   const featuredQuery = useActiveHomePromotions()
   const view = jobsQuery.data
   const totalJobs = Number(view?.pagination?.total ?? 0)
@@ -355,10 +378,16 @@ export default function App() {
         >
           <div className="home-container">
             <div className="home-section-heading">
-              <h2 id="home-jobs-title">{mode === 'companies' ? 'Việc làm đang tuyển' : mode === 'latest' ? 'Việc làm mới nhất' : 'Việc làm nổi bật'}</h2>
-              <div className="home-list-actions">
+            <h2 id="home-jobs-title">{sectionTitle}</h2>
+            <div className="home-list-actions">
                 <div className="home-list-modes" role="group" aria-label="Danh sách việc làm">
-                  {[['companies', 'Đa dạng công ty'], ['latest', 'Mới nhất'], ...(featuredQuery.data?.jobs?.length ? [['featured', 'Nổi bật']] : [])].map(([value, label]) => (
+                  {[
+                    ['recommended', 'Phù hợp với bạn'],
+                    ['popular', 'Phổ biến'],
+                    ['companies', 'Đa dạng công ty'],
+                    ['latest', 'Mới nhất'],
+                    ...(featuredQuery.data?.jobs?.length ? [['featured', 'Nổi bật']] : [])
+                  ].map(([value, label]) => (
                     <button key={value} type="button" aria-pressed={mode === value} onClick={() => selectMode(value)}>{label}</button>
                   ))}
                 </div>

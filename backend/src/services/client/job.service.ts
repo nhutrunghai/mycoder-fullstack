@@ -15,6 +15,7 @@ import jobIndexService from '~/services/chat/indexing/job-index.service'
 import publicJobSearchService from '~/services/chat/search/public-job-search.service'
 import { SearchPublicJobsParams } from '~/services/chat/search/job-search.type'
 import { buildHomeJobFilter, HomeJobFilters } from './home-job-filter'
+import recsysSyncService from '~/services/recsys/recsys-sync.service.js'
 
 type GetLatestPublicJobsParams = HomeJobFilters & {
   page: number
@@ -59,6 +60,7 @@ class JobsService {
   async createJob(job: Job) {
     const result = await databaseService.jobs.insertOne(job)
     await jobIndexService.upsertJobDocument(result.insertedId)
+    recsysSyncService.syncJob(job, result.insertedId)
     return result
   }
 
@@ -75,6 +77,7 @@ class JobsService {
 
     if (updatedJob?._id) {
       await jobIndexService.upsertJobDocument(updatedJob._id)
+      recsysSyncService.syncJob(updatedJob)
     }
 
     return updatedJob

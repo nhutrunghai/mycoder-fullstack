@@ -540,6 +540,28 @@ export async function loadLatestJobs({ page = 1, limit = 8, filters } = {}) {
   }
 }
 
+export async function loadHomeRecommendations({ page = 1, limit = 9, filters } = {}) {
+  const query = homeJobQueryParams({ page, limit, filters })
+  const payload = await requestJson(`/recommendations/home?${query}`, {
+    auth: Boolean(getAccessToken()),
+  })
+  const normalizeSection = (section) => ({
+    jobs: getPublicJobsFromPayload({ data: section }),
+    pagination: section?.pagination || null,
+  })
+
+  return {
+    personalized: normalizeSection(payload?.data?.personalized),
+    popular: normalizeSection(payload?.data?.popular),
+    latest: normalizeSection(payload?.data?.latest),
+  }
+}
+
+export async function loadSimilarJobs(jobId, { limit = 6 } = {}) {
+  const payload = await requestJson(`/recommendations/similar/${encodeURIComponent(jobId)}?limit=${limit}`)
+  return getPublicJobsFromPayload({ data: payload?.data })
+}
+
 export async function searchPublicJobs(queryOrParams) {
   const shouldReturnSearchResult = typeof queryOrParams === 'object' && queryOrParams !== null
   const params =

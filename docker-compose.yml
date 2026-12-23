@@ -1,42 +1,19 @@
 services:
-  frontend:
-    build:
-      context: ./frontend
-      args:
-        VITE_API_BASE_URL: /api/v1
+  gorse:
+    image: zhenghaoz/gorse-in-one:latest
+    command: ["-c", "/etc/gorse/config.toml", "--cache-path", "/var/lib/gorse/master"]
     ports:
-      - "8080:80"
-    depends_on:
-      - backend
-    restart: unless-stopped
-
-  backend:
-    build:
-      context: ./backend
-    ports:
-      - "4001:4000"
-    env_file:
-      - ./backend/.env
+      - "8088:8088"
     environment:
-      PORT: 4000
-      NODE_ENV: production
-      DB_URL: mongodb://mongo:27017/mycoder
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env before starting Docker Compose}
-      ELASTICSEARCH_URL: http://elasticsearch:9200
-      EMBEDDING_API_URL: http://embedding-api:8000
-      ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:8080,http://localhost:4001,http://127.0.0.1:4001,http://nhutrunghai.id.vn,http://www.nhutrunghai.id.vn,https://nhutrunghai.id.vn,https://www.nhutrunghai.id.vn
-      FRONTEND_URL: https://nhutrunghai.id.vn
+      GORSE_SERVER_API_KEY: ${GORSE_API_KEY:-jobgo-gorse-dev-key}
+      GORSE_DATA_STORE: mongodb://mongo:27017/gorse?connect=direct
+      GORSE_CACHE_STORE: mongodb://mongo:27017/gorse?connect=direct
+    volumes:
+      - ./gorse/config.toml:/etc/gorse/config.toml:ro
+      - gorse_data:/var/lib/gorse
     depends_on:
       mongo:
         condition: service_healthy
-      redis:
-        condition: service_healthy
-      elasticsearch:
-        condition: service_healthy
-      embedding-api:
-        condition: service_started
     restart: unless-stopped
 
   embedding-api:
@@ -125,3 +102,4 @@ volumes:
   es_data:
   embedding_models:
   embedding_cache:
+  gorse_data:
