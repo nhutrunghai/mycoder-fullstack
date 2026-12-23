@@ -1,0 +1,93 @@
+﻿{
+    "backup_name":  "jobgo_backup_20261224_043800",
+    "generated_at":  "2026-12-24T04:39:52.7277051+07:00",
+    "git_commit":  "87f407f9c3f9aaa2f6de19e75fba99f6f8c18842",
+    "mongo":  {
+                  "jobgo_jobs":  652,
+                  "jobgo_users":  215,
+                  "jobgo_favorite_jobs":  5080,
+                  "jobgo_job_applications":  1751,
+                  "gorse_items":  652,
+                  "gorse_users":  146,
+                  "gorse_feedback":  32871
+              },
+    "elasticsearch":  {
+                          "public_jobs_search":  662,
+                          "policy_documents_chunks":  24,
+                          "candidate_resumes_chunks":  12
+                      },
+    "gorse_health":  {
+                         "Ready":  true,
+                         "DataStoreError":  null,
+                         "CacheStoreError":  null,
+                         "DataStoreConnected":  true,
+                         "CacheStoreConnected":  true
+                     },
+    "files":  [
+                  {
+                      "name":  "docker-compose.yml",
+                      "bytes":  2986,
+                      "sha256":  "6359B9402956ECBFBCAAB064FDF5416877A93C4746AE2A6E97D3E1CA66B50F0B"
+                  },
+                  {
+                      "name":  "elasticsearch_candidate_resumes_chunks.create-index.json",
+                      "bytes":  3562,
+                      "sha256":  "91A8A089766042B5171E118B31D1F4EDC6875275980FB2F9CEC38E493E3DB235"
+                  },
+                  {
+                      "name":  "elasticsearch_candidate_resumes_chunks.data.ndjson",
+                      "bytes":  381711,
+                      "sha256":  "9352658EE8AE392EAF14F3B6B7F2AF9AC6C56417367E63722C8841A6A3D823BE"
+                  },
+                  {
+                      "name":  "elasticsearch_counts.json",
+                      "bytes":  116,
+                      "sha256":  "13134E901E0152A95649CBF5583DF15608F9C8645F03EE57D35892CF79172D3B"
+                  },
+                  {
+                      "name":  "elasticsearch_policy_documents_chunks.create-index.json",
+                      "bytes":  2898,
+                      "sha256":  "78A75BBDEBE40CAD9DDF1331E085A2E73B2F6CC070C37CDA02A51A165FCB181A"
+                  },
+                  {
+                      "name":  "elasticsearch_policy_documents_chunks.data.ndjson",
+                      "bytes":  730898,
+                      "sha256":  "86DA2E060FABE241CEF5FFD046489E825213D01FF85EBE5E78F4ECA0EC12F068"
+                  },
+                  {
+                      "name":  "elasticsearch_public_jobs_search.create-index.json",
+                      "bytes":  5440,
+                      "sha256":  "5B6F2044519E1D129CCD9E91EED049903DFB7F1C70C347E9B335FAF4C375E7BC"
+                  },
+                  {
+                      "name":  "elasticsearch_public_jobs_search.data.ndjson",
+                      "bytes":  12554141,
+                      "sha256":  "D751F53AF65D7850AB077AE55547E7911BC9CA1D80EAFB230D3593548773527C"
+                  },
+                  {
+                      "name":  "gorse.config.toml",
+                      "bytes":  1201,
+                      "sha256":  "1B84D6D97A12871D3F367450146EA5376309C9C6B0F92C0C48AF764E06C75EE8"
+                  },
+                  {
+                      "name":  "gorse_data.tar.gz",
+                      "bytes":  177016,
+                      "sha256":  "60C27538635D05AA78E77B08EF0D4E72BD401CEC217815DF121E8BF959B3381D"
+                  },
+                  {
+                      "name":  "gorse_mongo.archive.gz",
+                      "bytes":  2440781,
+                      "sha256":  "759B77ECCD482549D411DA8C3C041D793C4CF4F7EF4CA7763501B7E87838DA55"
+                  },
+                  {
+                      "name":  "jobgo_mongo.archive.gz",
+                      "bytes":  246638,
+                      "sha256":  "254F8728C76B062C5F710FE10B332FAD529DA6E862579D46FAF6339D18E8B4CB"
+                  },
+                  {
+                      "name":  "RESTORE_GUIDE.md",
+                      "bytes":  2865,
+                      "sha256":  "6C8E32314D7EFDCA658088192BD2430C60C615C24CE4424138B5664BE0D265DE"
+                  }
+              ]
+}
