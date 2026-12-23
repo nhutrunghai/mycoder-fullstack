@@ -1,4 +1,19 @@
 services:
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      JOBGO_DOMAIN: ${JOBGO_DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./frontend/dist:/srv:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
   gorse:
     image: zhenghaoz/gorse-in-one:latest
     command: ["-c", "/etc/gorse/config.toml", "--cache-path", "/var/lib/gorse/master"]
@@ -103,3 +118,5 @@ volumes:
   embedding_models:
   embedding_cache:
   gorse_data:
+  caddy_data:
+  caddy_config:

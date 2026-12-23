@@ -34,6 +34,7 @@ node_modules/
 .admin-screenshots/
 .local-run-logs/
 .playwright-mcp/
+deploy/public.env
 package.json
 package-lock.json
 test_b64.txt
