@@ -33,18 +33,9 @@ jest.mock('../src/services/chat/search/semantic-job-search.service.js', () => ({
   }
 }))
 
-jest.mock('../src/services/chat/search/hybrid-job-search.service.js', () => ({
-  __esModule: true,
-  default: {
-    mergeSearchCandidates: jest.fn(),
-    applySearchThresholdAndSort: jest.fn()
-  }
-}))
-
 import publicJobSearchService from '../src/services/chat/search/public-job-search.service.js'
 import lexicalJobSearchService from '../src/services/chat/search/lexical-job-search.service.js'
 import semanticJobSearchService from '../src/services/chat/search/semantic-job-search.service.js'
-import hybridJobSearchService from '../src/services/chat/search/hybrid-job-search.service.js'
 import { buildVietnameseInsensitivePattern } from '../src/services/chat/search/location-pattern.util.js'
 
 describe('public job search database-wide count', () => {
@@ -228,14 +219,16 @@ describe('public job search database-wide count', () => {
     expect(lexicalJobSearchService.search).not.toHaveBeenCalled()
   })
 
-  it('keeps every lexical match for a short role query instead of dropping them through semantic thresholds', async () => {
-    mockCountDocuments.mockResolvedValueOnce(2)
+  it.each(['Backend', 'Web Designer', 'lập trình phía máy chủ'])('uses both branches and verifies without keyword for %s', async (q) => {
     jest.mocked(lexicalJobSearchService.search).mockResolvedValue([
       { job_id: '507f1f77bcf86cd799439011', score: 12 },
-      { job_id: '507f1f77bcf86cd799439012', score: 4 }
+      { job_id: '507f1f77bcf86cd799439013', score: 4 }
     ])
     jest.mocked(semanticJobSearchService.search).mockResolvedValue({
-      hits: [{ job_id: '507f1f77bcf86cd799439011', score: 2 }],
+      hits: [
+        { job_id: '507f1f77bcf86cd799439011', score: 1.9 },
+        { job_id: '507f1f77bcf86cd799439012', score: 2 }
+      ],
       embeddingElapsedMs: 1,
       semanticSearchElapsedMs: 1
     })
@@ -265,15 +258,51 @@ describe('public job search database-wide count', () => {
     })
 
     const result = await publicJobSearchService.searchForChat({
-      q: 'Backend',
+      q,
+      location: 'Hà Nội',
       page: 1,
       limit: 10
     })
 
     expect(result.pagination.total).toBe(2)
     expect(result.items).toHaveLength(2)
+    expect(semanticJobSearchService.search).toHaveBeenCalled()
+    expect(lexicalJobSearchService.search).toHaveBeenCalled()
+    const match = mockAggregate.mock.calls[0][0][0].$match
+    expect(match.$or).toBeUndefined()
+    expect(match.location).toBeDefined()
+    expect(match.expired_at).toBeDefined()
+    expect(match._id.$in).toHaveLength(2)
+    expect(mockCountDocuments).not.toHaveBeenCalled()
+  })
+
+  it('applies filters without embedding and without a 100 job ceiling', async () => {
+    mockAggregate.mockReturnValueOnce({ toArray: async () => [{ items: [], total: [{ count: 113 }] }] })
+    const result = await publicJobSearchService.searchForChat({ q: ' ', location: 'Hà Nội', page: 1, limit: 5 })
+    expect(result.pagination.total_pages).toBe(23)
     expect(semanticJobSearchService.search).not.toHaveBeenCalled()
-    expect(hybridJobSearchService.mergeSearchCandidates).not.toHaveBeenCalled()
-    expect(hybridJobSearchService.applySearchThresholdAndSort).not.toHaveBeenCalled()
+    expect(lexicalJobSearchService.search).not.toHaveBeenCalled()
+  })
+
+  it.each(['semantic', 'lexical'])('keeps the surviving branch when %s fails', async (failed) => {
+    const job_id = '507f1f77bcf86cd799439011'
+    const hits = [{ job_id, score: 1 }]
+    if (failed === 'semantic') {
+      jest.mocked(semanticJobSearchService.search).mockRejectedValueOnce(new Error('offline'))
+      jest.mocked(lexicalJobSearchService.search).mockResolvedValueOnce(hits)
+    } else {
+      jest.mocked(semanticJobSearchService.search).mockResolvedValueOnce({ hits, embeddingElapsedMs: 1, semanticSearchElapsedMs: 1 })
+      jest.mocked(lexicalJobSearchService.search).mockRejectedValueOnce(new Error('offline'))
+    }
+    mockAggregate.mockReturnValueOnce({ toArray: async () => [{ _id: job_id, title: 'Backend' }] })
+    const result = await publicJobSearchService.searchForChat({ q: 'Backend', page: 1, limit: 5 })
+    expect(result.items).toHaveLength(1)
+  })
+
+  it('does not report a successful empty search when both branches fail', async () => {
+    jest.mocked(semanticJobSearchService.search).mockRejectedValueOnce(new Error('offline'))
+    jest.mocked(lexicalJobSearchService.search).mockRejectedValueOnce(new Error('offline'))
+    await expect(publicJobSearchService.searchForChat({ q: 'Backend', page: 1, limit: 5 }))
+      .rejects.toThrow('Job search services unavailable')
   })
 })

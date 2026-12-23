@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -25,31 +25,16 @@ const CHAT_SOURCE_CACHE_TTL_MS = 6 * 60 * 60 * 1000
 const CHAT_SOURCE_CACHE_MAX_ENTRIES = 50
 
 const QUICK_CHAT_PROMPTS = [
-  {
-    icon: 'work',
-    title: 'Tìm job hợp CV',
-    description: 'Gợi ý các job phù hợp nhất dựa trên CV đã tải lên MYCODER.',
-    prompt: 'Tìm job phù hợp với CV của tôi',
-  },
-  {
-    icon: 'code',
-    title: 'Job theo kỹ năng',
-    description: 'Tìm việc theo Node.js, React, Java, Python hoặc kỹ năng bạn nhập.',
-    prompt: 'Tìm cho tôi các job Node.js TypeScript',
-  },
-  {
-    icon: 'compare_arrows',
-    title: 'So sánh job',
-    description: 'Sau khi tìm job, hỏi AI so sánh mức phù hợp giữa các tin.',
-    prompt: 'So sánh các job vừa tìm được và nói job nào phù hợp hơn',
-  },
-  {
-    icon: 'description',
-    title: 'Đánh giá CV',
-    description: 'Nếu đã upload CV, AI có thể nhận xét điểm mạnh/yếu và job phù hợp.',
-    prompt: 'Đánh giá CV của tôi và gợi ý các job phù hợp',
-  },
+  ['description', 'Đánh giá và gợi ý cải thiện CV của tôi', 'text-rose-500'],
+  ['search', 'Tìm việc Node.js, TypeScript phù hợp', 'text-sky-600'],
+  ['work', 'So sánh quyền lợi và yêu cầu của các tin tuyển dụng', 'text-amber-800'],
+  ['lightbulb', 'Hỏi kinh nghiệm phỏng vấn Backend Developer', 'text-amber-500'],
+  ['help', 'Khi nào tôi có thể rút đơn ứng tuyển?', 'text-red-600'],
 ]
+
+function normalizeHistoryText(text) {
+  return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
+}
 
 function getMessageSourceCacheKey(sessionId, content) {
   const input = `${String(sessionId || '').trim()}::${String(content || '').trim()}`
@@ -349,10 +334,15 @@ function dedupeResumeSources(sources = []) {
 function SourceList({ sources = [], onPreviewResume, favoriteIds, onToggleFavorite }) {
   if (!sources.length) return null
   const jobSources = sources.filter((source) => source.type === 'job')
-  const resumeSources = dedupeResumeSources(sources.filter((source) => source.type !== 'job'))
+  const resumeSources = dedupeResumeSources(sources.filter((source) => source.type === 'resume'))
+  const policies = sources.filter((source) => source.type === 'policy')
 
   return (
     <div className="mt-4 space-y-3">
+      {policies.length > 0 && <div className="border-l-2 border-emerald-500 pl-3 text-sm text-slate-700">
+        <strong>Nguồn chính sách</strong>
+        <ul>{policies.map(p => <li key={p.policy_document_id}>{p.title}</li>)}</ul>
+      </div>}
       {jobSources.length > 0 && (
         <div className="grid max-w-[920px] grid-cols-1 gap-3 xl:grid-cols-2">
           {jobSources.map((source, index) => (
@@ -482,48 +472,69 @@ function MessageItem({ message, profileName, profileAvatar, onCopy, onPreviewRes
 }
 
 
-function EmptyChatHero({ onPromptClick, disabled }) {
+function EmptyChatHero({ children, onPromptClick, resumeTitle }) {
   return (
-    <div className="flex min-h-[calc(100vh-270px)] items-center justify-center px-2 py-10">
-      <div className="w-full max-w-4xl text-center">
-        <div className="mx-auto mb-5 flex h-24 w-24 items-center justify-center rounded-[32px] bg-[linear-gradient(135deg,#e7fbfd,#eef4ff)] text-[#20c3d0] shadow-[0_22px_60px_-30px_rgba(36,137,210,0.8)] ring-1 ring-cyan-100">
-          <span className="material-symbols-outlined text-[52px]">neurology</span>
-        </div>
-        <p className="text-[13px] font-bold uppercase tracking-[0.22em] text-[#2489d2]">CHAT A.I+</p>
-        <h2 className="mt-2 text-[34px] font-black tracking-tight text-slate-950 md:text-[46px]">Tôi có thể giúp gì cho bạn?</h2>
-        <p className="mx-auto mt-3 max-w-2xl text-[15px] leading-7 text-slate-500">
-          Hỏi về job IT, tìm việc theo kỹ năng, so sánh tin tuyển dụng hoặc nhờ đánh giá CV đã tải lên MYCODER.
-        </p>
-
-        <div className="mt-8 grid gap-3 text-left sm:grid-cols-2">
-          {QUICK_CHAT_PROMPTS.map((item) => (
-            <button
-              key={item.title}
-              type="button"
-              onClick={() => onPromptClick(item.prompt)}
-              disabled={disabled}
-              className="group rounded-[22px] border border-slate-200 bg-white p-4 text-left shadow-[0_18px_42px_-34px_rgba(36,137,210,0.75)] transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_24px_54px_-34px_rgba(36,137,210,0.9)] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <div className="flex items-start gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-[#2489d2] transition group-hover:bg-[#2489d2] group-hover:text-white">
-                  <span className="material-symbols-outlined text-[22px]">{item.icon}</span>
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[15px] font-extrabold text-slate-950">{item.title}</p>
-                  <p className="mt-1 text-[13px] leading-6 text-slate-500">{item.description}</p>
-                  <p className="mt-3 text-[12px] font-semibold text-[#2b59ff]">{item.prompt}</p>
-                </div>
-              </div>
-            </button>
-          ))}
-        </div>
+    <div className="mx-auto w-full max-w-[1250px] py-8">
+      <h2 className="mb-7 text-center text-[23px] font-bold leading-snug text-slate-900 md:text-[28px]">
+        Hôm nay bạn cần hỗ trợ gì về sự nghiệp IT?
+      </h2>
+      {children}
+      <h3 className="mb-3 mt-12 text-sm font-semibold text-slate-800">
+        Chủ đề gợi ý cho bạn
+        {resumeTitle && <span className="font-normal text-slate-500"> · Đã kết nối CV</span>}
+      </h3>
+      <div className="flex flex-wrap gap-2.5">
+        {QUICK_CHAT_PROMPTS.map(([icon, text, color]) => (
+          <button key={icon} type="button" onClick={() => onPromptClick(text)}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-left text-[13px] font-medium text-slate-800 transition-colors hover:border-blue-300 hover:bg-blue-50 lg:min-h-8">
+            <span aria-hidden="true" className={`material-symbols-outlined ${color}`}>{icon}</span>
+            {text}
+          </button>
+        ))}
       </div>
     </div>
   )
 }
 
 function CvPreviewModal({ resume, onClose }) {
-  if (!resume) return null
+  const url = toSafeResourceUrl(resume.cvUrl, { allowBlob: false })
+  const [pdfUrl, setPdfUrl] = useState('')
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let objectUrl
+    async function loadPdf() {
+      try {
+        const response = await fetch(url, { signal: controller.signal, credentials: 'omit' })
+        if (!response.ok) throw new Error('CV unavailable')
+        const file = await response.blob()
+        const header = await file.slice(0, 1024).text()
+        if (controller.signal.aborted) return
+        if (!header.includes('%PDF-')) {
+          setError('Không thể xem trước định dạng này. Hãy mở tệp trong tab mới.')
+          return
+        }
+        objectUrl = URL.createObjectURL(file.slice(0, file.size, 'application/pdf'))
+        setPdfUrl(objectUrl)
+      } catch (cause) {
+        if (controller.signal.aborted) return
+        // UploadThing may allow a PDF to be embedded but not fetched across origins.
+        if (cause instanceof TypeError && /^https:\/\/(?:[\w-]+\.)?(?:ufs\.sh|utfs\.net)\/f\//i.test(url)) {
+          setPdfUrl(url)
+          return
+        }
+        setError('Không tải được CV. Hãy thử lại hoặc mở trong tab mới.')
+      }
+    }
+    if (url) loadPdf()
+    else setError('Liên kết CV không hợp lệ.')
+    return () => {
+      controller.abort()
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [url, attempt])
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm">
@@ -534,16 +545,17 @@ function CvPreviewModal({ resume, onClose }) {
             <p className="mt-0.5 truncate text-xs font-medium text-slate-400">{resume.fileType || 'CV'}</p>
           </div>
           <div className="flex items-center gap-2">
-            <a
-              href={toSafeResourceUrl(resume.cvUrl) || undefined}
+            {url && <a
+              href={pdfUrl || url}
               target="_blank"
               rel="noreferrer"
               className="inline-flex h-9 items-center rounded-full border border-slate-200 px-3 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
             >
               Mở tab mới
-            </a>
+            </a>}
             <button
               type="button"
+              aria-label="Đóng bản xem trước CV"
               onClick={onClose}
               className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition hover:bg-slate-200"
             >
@@ -551,12 +563,19 @@ function CvPreviewModal({ resume, onClose }) {
             </button>
           </div>
         </div>
-        <iframe
-          title={resume.title || 'CV preview'}
-          src={toSafeResourceUrl(resume.cvUrl) || undefined}
-          sandbox="allow-same-origin allow-downloads"
-          className="min-h-0 flex-1 border-0 bg-slate-50"
-        />
+        {pdfUrl ? (
+          <iframe title={resume.title || 'Xem trước CV'} src={pdfUrl} className="min-h-0 flex-1 border-0 bg-slate-50" />
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-5 text-center text-sm text-slate-600">
+            <p role="status">{error || 'Đang tải CV…'}</p>
+            {error && url && (
+              <button type="button" className="font-semibold text-[#2b59ff]" onClick={() => {
+                setError('')
+                setAttempt(value => value + 1)
+              }}>Thử lại</button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )
@@ -578,6 +597,8 @@ export default function AIAgent() {
   const [selectedResumeId, setSelectedResumeId] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
+  const [historyQuery, setHistoryQuery] = useState(null)
   const [isSending, setIsSending] = useState(false)
   const [sendingStartedAt, setSendingStartedAt] = useState(null)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
@@ -748,6 +769,9 @@ export default function AIAgent() {
   }
 
   const handleNewChat = () => {
+    setHistoryQuery(null)
+    setMobileHistoryOpen(false)
+    setIsLoadingConversation(false)
     setPrompt('')
     setChatError('')
     setActiveConversationId('')
@@ -756,6 +780,7 @@ export default function AIAgent() {
   }
 
   const handleSelectConversation = (conversation) => {
+    setHistoryQuery(null)
     setPrompt('')
     setChatError('')
     const sessionId = conversation.sessionId || conversation.id || ''
@@ -764,8 +789,58 @@ export default function AIAgent() {
     setMobileHistoryOpen(false)
   }
 
-  const handleClearConversations = () => {
-    handleNewChat()
+  const query = normalizeHistoryText(historyQuery?.trim() || '')
+  const visibleConversations = query
+    ? conversations.filter(({ title, lastMessage }) => normalizeHistoryText(`${title || ''} ${lastMessage || ''}`).includes(query))
+    : conversations
+
+  const historySearch = historyQuery !== null && (
+    <div className="relative mt-2">
+      <input type="text" autoFocus aria-label="Tìm cuộc trò chuyện" placeholder="Tìm cuộc trò chuyện"
+        value={historyQuery} onChange={(event) => setHistoryQuery(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') setHistoryQuery(null)
+          if (event.key === 'Enter' && visibleConversations.length) handleSelectConversation(visibleConversations[0])
+        }}
+        className="h-10 w-full rounded-lg border-slate-200 bg-white pl-3 pr-10 text-sm focus:border-blue-400 focus:ring-blue-200" />
+      <button type="button" aria-label="Đóng tìm kiếm" onClick={() => setHistoryQuery(null)}
+        className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500 hover:text-slate-900">
+        <span className="material-symbols-outlined">close</span>
+      </button>
+    </div>
+  )
+
+  const renderConversation = (conversation) => {
+    const sessionId = conversation.sessionId || conversation.id
+    const active = activeSessionId === sessionId
+    return (
+      <div
+        key={conversation.id}
+        className={`group relative flex items-center rounded-lg text-slate-900 transition-colors ${
+          active ? 'bg-slate-200/70' : 'hover:bg-slate-100'
+        }`}
+      >
+        <button
+          type="button"
+          title={conversation.title}
+          aria-current={active ? 'true' : undefined}
+          onClick={() => handleSelectConversation(conversation)}
+          className="h-11 w-full min-w-0 truncate rounded-lg pl-2 pr-11 text-left text-[13px] font-normal [@media(hover:hover)]:h-8 [@media(hover:hover)]:pr-2 group-hover:pr-10 group-focus-within:pr-10"
+        >
+          {conversation.title}
+        </button>
+        <button
+          type="button"
+          onClick={(event) => handleDeleteConversation(conversation, event)}
+          disabled={deletingSessionId === sessionId}
+          className="absolute right-0 flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 transition hover:text-rose-600 disabled:cursor-not-allowed [@media(hover:hover)]:h-8 [@media(hover:hover)]:w-8 [@media(hover:hover)]:opacity-0 group-hover:!opacity-100 group-focus-within:!opacity-100"
+          title="Xóa cuộc trò chuyện"
+          aria-label={`Xóa cuộc trò chuyện: ${conversation.title}`}
+        >
+          <span aria-hidden="true" className="material-symbols-outlined text-[16px]">delete</span>
+        </button>
+      </div>
+    )
   }
 
   const handleDeleteConversation = async (conversation, event) => {
@@ -842,7 +917,7 @@ export default function AIAgent() {
 
     const optimisticMessages = [...messages.filter((message) => message.id !== 'welcome'), userMessage]
     setMessages(optimisticMessages)
-    setPrompt('')
+    if (!presetPrompt) setPrompt('')
     setChatError('')
     setIsSending(true)
     setSendingStartedAt(Date.now())
@@ -894,87 +969,192 @@ export default function AIAgent() {
     }
   }
 
+  const welcome = messages.length === 1 && messages[0]?.id === 'welcome' && !isLoadingConversation
+  const chatRef = useRef(null)
+  const historyRef = useRef(null)
+  const latestTurnRef = useRef(null)
+  const [showJump, setShowJump] = useState(false)
+  const lastQuestionIndex = messages.findLastIndex(message => message.role === 'user')
+  const lastQuestion = messages[lastQuestionIndex]
+
+  useLayoutEffect(() => {
+    if (isLoadingConversation) return
+    const chat = chatRef.current
+    const turn = latestTurnRef.current
+    chat.scrollTop = turn?.offsetTop ?? 0
+    if (!turn) {
+      setShowJump(false)
+      return
+    }
+    // Keep the turn aligned while fonts and older job cards finish laying out.
+    let anchor = turn.offsetTop
+    const observer = new ResizeObserver(() => {
+      if (Math.abs(chat.scrollTop - anchor) < 2) chat.scrollTop = turn.offsetTop
+      anchor = turn.offsetTop
+      updateJumpVisibility(chat)
+    })
+    if (historyRef.current) observer.observe(historyRef.current)
+    observer.observe(turn)
+    observer.observe(chat)
+    return () => observer.disconnect()
+  }, [lastQuestion, isLoadingConversation])
+
+  function updateJumpVisibility(chat) {
+    setShowJump(chat.scrollHeight - chat.clientHeight - chat.scrollTop > 48)
+  }
+
+  function jumpToBottom() {
+    chatRef.current.scrollTo({
+      top: chatRef.current.scrollHeight,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }
+
+  function renderMessage(message) {
+    return (
+      <MessageItem
+        key={message.id}
+        message={message}
+        profileName={profileName}
+        profileAvatar={profileAvatar}
+        onCopy={handleCopy}
+        onPreviewResume={setPreviewResume}
+        favoriteIds={favoriteIds}
+        onToggleFavorite={handleToggleFavorite}
+      />
+    )
+  }
+  const composer = (
+    <div className="mx-auto w-full max-w-[820px]">
+      {chatError && <p role="alert" className="mb-2 text-[13px] font-medium text-rose-600">{chatError}</p>}
+      {!welcome && !isLoadingConversation && (
+        <div role="group" aria-label="Gợi ý câu hỏi" className="mb-2 overflow-x-auto py-1">
+          <div className="mx-auto flex w-max gap-2 px-1">
+            {[
+              ['search', 'Việc làm Node.js remote', 'text-sky-600'],
+              ['description', activeResumeTitle ? `Phân tích ${activeResumeTitle}` : 'Gợi ý viết CV', 'text-violet-500'],
+              ['payments', 'Mức lương Middle Developer', 'text-lime-700'],
+              ['lightbulb', 'Chuẩn bị phỏng vấn IT', 'text-amber-500'],
+            ].map(([icon, label, color]) => (
+              <button key={icon} type="button" title={label} disabled={isSending} onClick={() => handleSend(label)}
+                className="inline-flex min-h-11 max-w-[225px] items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800 transition-colors enabled:hover:border-blue-300 enabled:hover:bg-blue-50 disabled:opacity-60 lg:min-h-8">
+                <span aria-hidden="true" className={`material-symbols-outlined !text-[15px] ${color}`}>{icon}</span>
+                <span className="truncate">{label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <form onSubmit={(event) => { event.preventDefault(); handleSend() }}
+        className="flex items-center gap-2 rounded-full border border-blue-200 bg-white p-2 shadow-[0_7px_20px_rgba(25,56,100,0.1)] ring-[3px] ring-blue-100/80 focus-within:ring-blue-200 sm:gap-3 sm:pl-4">
+        <div className="relative flex h-10 shrink-0 items-center gap-1 rounded-full border border-slate-200 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-within:ring-2 focus-within:ring-blue-400 sm:h-8 sm:px-3">
+          <span aria-hidden="true" className="material-symbols-outlined">attach_file</span>
+          <span className="hidden sm:inline">Đính kèm CV</span>
+          {resumeOptions.length ? (
+            <select className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label="Đính kèm CV"
+              title={activeResumeTitle || 'Đính kèm CV'} value={selectedResumeId} onChange={(event) => setSelectedResumeId(event.target.value)}>
+              <option value="">Không dùng CV</option>
+              {resumeOptions.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+            </select>
+          ) : (
+            <Link className="absolute inset-0" aria-label="Đính kèm CV" title="Tải CV lên" to={isAuthenticated ? '/uploaded-cvs' : '/login'} />
+          )}
+        </div>
+        <span aria-hidden="true" className="material-symbols-outlined hidden text-slate-400 sm:block">auto_awesome</span>
+        <input aria-label="Câu hỏi cho MYCODER AI" value={prompt}
+          onChange={(event) => {
+            setPrompt(event.target.value)
+            if (chatError) setChatError('')
+          }}
+          className="h-9 min-w-0 flex-1 border-0 bg-transparent px-0 text-sm text-slate-800 placeholder:text-slate-500 focus:ring-0"
+          placeholder="Hỏi bất kỳ điều gì: Tìm việc IT, review CV, so sánh tin tuyển dụng, chuẩn bị phỏng vấn..." />
+        <button type="submit" disabled={isSending || isLoadingConversation} aria-label="Gửi tin nhắn" title="Gửi tin nhắn"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2b59ff] text-white transition hover:bg-blue-700 disabled:opacity-50 sm:h-9 sm:w-9">
+          <span className="material-symbols-outlined">arrow_upward</span>
+        </button>
+      </form>
+    </div>
+  )
+  const searchButton = (
+    <button type="button" aria-label="Tìm hội thoại" title="Tìm hội thoại" aria-expanded={historyQuery !== null}
+      onClick={() => setHistoryQuery(historyQuery === null ? '' : null)}
+      className="ml-auto flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-200">
+      <span className="material-symbols-outlined">search</span>
+    </button>
+  )
+  const newChatButton = (
+    <button type="button" onClick={handleNewChat} disabled={isSending}
+      className="flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-full border border-slate-200 bg-white text-sm font-medium text-slate-900 shadow-sm transition hover:bg-slate-50 disabled:opacity-50">
+      <span aria-hidden="true" className="material-symbols-outlined">add_comment</span>
+      Trò chuyện mới
+    </button>
+  )
+
   return (
-    <div className="min-h-screen bg-[#f6f9fb] text-slate-900">
+    <div className="grid h-[100dvh] grid-rows-[auto_minmax(0,1fr)] overflow-clip bg-[#f6f9fb] text-slate-900">
       <PublicHeader session={session} activeNav="/ai-agent" />
 
-      <main className="h-[calc(100vh-121px)] lg:h-[calc(100vh-57px)]">
+      <main className="min-h-0 min-w-0">
         <div className="h-full bg-white">
-          <div className="grid h-full grid-cols-1 lg:grid-cols-[292px_minmax(0,1fr)]">
-            <aside className="hidden h-full min-h-0 overflow-hidden border-r border-slate-200 bg-[#f8fafb] lg:flex lg:flex-col">
-              <div className="border-b border-slate-100 px-5 pb-4 pt-5">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#e5f5f6] text-teal-700">
-                    <span className="material-symbols-outlined text-[18px]">neurology</span>
+          <div className={`relative grid h-full grid-cols-1 ${collapsed ? '' : 'lg:grid-cols-[292px_minmax(0,1fr)]'}`}>
+            {collapsed && (
+              <div className="absolute left-4 top-4 z-10 hidden items-center gap-3 lg:flex">
+                <span aria-hidden="true" className="material-symbols-outlined text-[#2b59ff]">code</span>
+                <div className="flex rounded-full border border-slate-200 bg-white p-0.5 shadow-sm">
+                  <button type="button" title="Mở thanh bên" aria-label="Mở thanh bên" onClick={() => setCollapsed(false)}
+                    className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-slate-100">
+                    <span className="material-symbols-outlined">dock_to_right</span>
+                  </button>
+                  <button type="button" title="Trò chuyện mới" aria-label="Trò chuyện mới" disabled={isSending} onClick={handleNewChat}
+                    className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-slate-100 disabled:opacity-50">
+                    <span className="material-symbols-outlined">add_comment</span>
+                  </button>
+                </div>
+              </div>
+            )}
+            <aside className={`hidden h-full min-h-0 overflow-hidden border-r border-slate-200 bg-[#f8fafb] ${collapsed ? '' : 'lg:flex lg:flex-col'}`}>
+              <div className="border-b border-slate-100 px-4 pb-4 pt-5">
+                <div className="flex items-center gap-1">
+                  <span
+                    aria-hidden="true"
+                    className="material-symbols-outlined inline-flex h-8 w-8 items-center justify-center text-2xl text-[#2b59ff]"
+                    style={{ fontVariationSettings: "'FILL' 1" }}
+                  >
+                    code
                   </span>
                   <div>
                     <h1 className="text-[15px] font-extrabold tracking-[0.08em] text-slate-900">MYCODER AI</h1>
                     <p className="mt-0.5 text-[11px] font-medium text-slate-500">Trợ lý nghề nghiệp</p>
                   </div>
+                  {searchButton}
+                  <button type="button" aria-label="Thu gọn thanh bên" title="Thu gọn thanh bên"
+                    onClick={() => setCollapsed(true)}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-200">
+                    <span className="material-symbols-outlined">dock_to_right</span>
+                  </button>
                 </div>
 
-                <div className="mt-5">
-                  <button
-                    type="button"
-                    onClick={handleNewChat}
-                    className="flex h-10 w-full items-center justify-center rounded-lg bg-[#2b59ff] text-[13px] font-bold text-white shadow-sm transition hover:bg-[#1f4bf1]"
-                  >
-                    <span className="material-symbols-outlined mr-2 text-[18px]">add</span>
-                    Cuộc trò chuyện mới
-                  </button>
-                  <button
-                    type="button"
-                    className="hidden"
-                    title="Tìm hội thoại"
-                  >
-                    <span className="material-symbols-outlined text-[18px]">search</span>
-                  </button>
-                </div>
+                <div className="mt-5">{newChatButton}</div>
+                {!mobileHistoryOpen && historySearch}
               </div>
 
-              <div className="flex-1 overflow-y-auto">
+              <div className="flex-1 overflow-y-auto overscroll-y-contain">
                 <div className="border-b border-slate-100 px-6 py-4">
                   <div className="flex items-center justify-between">
                     <p className="text-[12px] font-bold uppercase tracking-[0.12em] text-slate-400">Lịch sử trò chuyện</p>
-                    <span className="text-[11px] font-medium text-slate-400">{conversations.length}</span>
+                    <span className="text-[11px] font-medium text-slate-400">{visibleConversations.length}</span>
                   </div>
                 </div>
 
-                <div className="space-y-1 px-3 py-3">
+                <div className="px-2 py-2">
                   {isLoadingSessions ? (
                     <div className="rounded-[14px] border border-dashed border-slate-200 px-4 py-5 text-center text-[13px] leading-6 text-slate-500">
                       Đang tải danh sách session...
                     </div>
-                  ) : conversations.length ? (
-                    conversations.map((conversation) => (
-                      <div
-                        key={conversation.id}
-                        className={`group flex items-center gap-2 border-l-2 px-2 py-2 transition ${
-                          activeSessionId === (conversation.sessionId || conversation.id)
-                            ? 'border-[#2b59ff] bg-blue-50 text-[#1e58b1]'
-                            : 'border-transparent text-slate-700 hover:bg-white'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleSelectConversation(conversation)}
-                          className="flex min-w-0 flex-1 items-center gap-3 px-1 py-1 text-left text-[13px] font-medium"
-                        >
-                          <span className="material-symbols-outlined text-[16px] text-[#2489d2]">forum</span>
-                          <span className="min-w-0 flex-1 truncate">{conversation.title}</span>
-                          <span className="text-[11px] text-slate-400">{formatTime(conversation.updatedAt)}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(event) => handleDeleteConversation(conversation, event)}
-                          disabled={deletingSessionId === (conversation.sessionId || conversation.id)}
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-white hover:text-rose-500 disabled:cursor-not-allowed disabled:opacity-50 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
-                          title="Xóa session"
-                        >
-                          <span className="material-symbols-outlined text-[16px]">delete</span>
-                        </button>
-                      </div>
-                    ))
+                  ) : visibleConversations.length ? (
+                    visibleConversations.map(renderConversation)
+                  ) : query ? (
+                    <p className="p-3 text-sm text-slate-500">Không tìm thấy cuộc trò chuyện.</p>
                   ) : (
                     <div className="rounded-[14px] border border-dashed border-slate-200 px-4 py-5 text-center text-[13px] leading-6 text-slate-500">
                       Chưa có hội thoại nào. Hãy hỏi về job IT, độ phù hợp hoặc CV của bạn.
@@ -1007,6 +1187,7 @@ export default function AIAgent() {
                             onChange={(event) => setSelectedResumeId(event.target.value)}
                             className="h-11 w-full rounded-full border border-slate-200 bg-white px-4 text-[13px] font-medium text-slate-700 outline-none transition focus:border-blue-300"
                           >
+                            <option value="">Không dùng CV</option>
                             {resumeOptions.map((item) => (
                               <option key={item.id} value={item.id}>
                                 {item.title}
@@ -1033,7 +1214,7 @@ export default function AIAgent() {
               </div>
             </aside>
 
-            <section className="flex h-full min-h-0 flex-col overflow-hidden bg-white">
+            <section className={`flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white ${collapsed ? 'lg:pt-16' : ''}`}>
               <div className="border-b border-slate-200 px-3 py-2.5 lg:hidden">
                 <div className="flex items-center justify-between gap-2">
                   <button
@@ -1060,79 +1241,67 @@ export default function AIAgent() {
                   </button>
                 </div>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-8 md:py-6">
-                <div className="mx-auto w-full max-w-[1320px] space-y-7 pb-6">
+              <div
+                ref={chatRef}
+                onScroll={event => updateJumpVisibility(event.currentTarget)}
+                className={`min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 pt-5 md:px-8 md:pt-6 ${welcome ? 'flex flex-col pb-5 md:pb-6' : ''}`}
+              >
+                <div className={`relative mx-auto w-full max-w-[1320px] space-y-7 ${welcome ? 'my-auto pb-6' : 'h-full'}`}>
                   {isLoadingConversation && (
                     <div className="pl-11 text-[13px] font-medium text-slate-500">Đang tải nội dung session...</div>
                   )}
-                  {messages.length === 1 && messages[0]?.id === 'welcome' && !isLoadingConversation ? (
-                    <EmptyChatHero onPromptClick={handleSend} disabled={isSending} />
+                  {welcome ? (
+                    <EmptyChatHero onPromptClick={handleSend} resumeTitle={activeResumeTitle}>{composer}</EmptyChatHero>
                   ) : (
-                    messages.map((message) => (
-                      <MessageItem
-                        key={message.id}
-                        message={message}
-                        profileName={profileName}
-                        profileAvatar={profileAvatar}
-                        onCopy={handleCopy}
-                        onPreviewResume={setPreviewResume}
-                        favoriteIds={favoriteIds}
-                        onToggleFavorite={handleToggleFavorite}
-                      />
-                    ))
+                    lastQuestionIndex !== 0 && (
+                      <div ref={historyRef} className="space-y-7">
+                        {messages.slice(0, lastQuestion ? lastQuestionIndex : messages.length).map(renderMessage)}
+                      </div>
+                    )
                   )}
 
-                  {isSending && (
-                    <div className="flex items-center gap-3 pl-11 text-[13px] font-medium text-slate-500">
-                      <span className="h-2 w-2 animate-pulse rounded-full bg-[#20c3d0]"></span>
-                      <span>AI Agent đang xử lý...</span>
-                      <span className="rounded-full bg-cyan-50 px-2 py-0.5 text-[12px] font-bold text-cyan-700">
-                        {elapsedSeconds}s
-                      </span>
+                  {lastQuestion && (
+                    <div ref={latestTurnRef} className="min-h-full space-y-7 pb-5 md:pb-6">
+                      {messages.slice(lastQuestionIndex).map(renderMessage)}
+                      {isSending && (
+                        <div className="flex items-center gap-3 pl-11">
+                          <span role="status" className="inline-flex items-center gap-1 text-cyan-600">
+                            <span className="sr-only">AI Agent đang soạn câu trả lời</span>
+                            {[0, 150, 300].map((delay) => (
+                              <span
+                                key={delay}
+                                aria-hidden="true"
+                                className="agent-typing-dot h-2 w-2 rounded-full bg-current"
+                                style={{ animationDelay: `${delay}ms` }}
+                              />
+                            ))}
+                          </span>
+                          <span className="rounded-full bg-cyan-50 px-2 py-0.5 text-[12px] font-bold tabular-nums text-cyan-700">
+                            {elapsedSeconds}s
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
               </div>
 
-              <footer className="shrink-0 bg-white px-3 py-3 md:px-8 md:py-4">
-                <div className="mx-auto w-full max-w-[820px]">
-                  {chatError && <p className="mb-2 text-[13px] font-medium text-rose-600">{chatError}</p>}
-                  <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 shadow-[0_8px_24px_-18px_rgba(15,23,42,0.35)] sm:gap-3 sm:px-4">
-                    <div className="hidden h-10 w-10 items-center justify-center rounded-full bg-[#e7fbfd] text-[#20c3d0] sm:flex">
-                      <span className="material-symbols-outlined text-[18px]">neurology</span>
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <input
-                        value={prompt}
-                        onChange={(event) => {
-                          setPrompt(event.target.value)
-                          if (chatError) setChatError('')
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' && !event.shiftKey) {
-                            event.preventDefault()
-                            handleSend()
-                          }
-                        }}
-                        className="h-9 w-full border-0 bg-transparent text-[14px] text-slate-700 outline-none ring-0 focus:border-transparent focus:outline-none focus:ring-0 focus:ring-offset-0"
-                        placeholder="Hỏi về job IT, so sánh tin tuyển dụng hoặc nhờ đánh giá CV..."
-                      />
-                    </div>
-
+              {!welcome && (
+                <footer className="relative shrink-0 bg-white px-3 py-3 md:px-8 md:py-4">
+                  {showJump && lastQuestion && !isLoadingConversation && (
                     <button
                       type="button"
-                      onClick={handleSend}
-                      disabled={isSending}
-                      aria-label="Gửi tin nhắn"
-                      title="Gửi tin nhắn"
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#2b59ff] transition hover:bg-slate-100 hover:text-[#1f4bf1] disabled:cursor-not-allowed disabled:opacity-50"
+                      title="Cuộn xuống cuối hội thoại"
+                      aria-label="Cuộn xuống cuối hội thoại"
+                      onClick={jumpToBottom}
+                      className="absolute bottom-full left-1/2 z-10 mb-3 flex h-11 w-11 -translate-x-1/2 items-center justify-center rounded-full border border-slate-100 bg-white text-slate-800 shadow-[0_3px_18px_rgba(15,23,42,0.15)] transition-colors hover:text-[#2b59ff] focus-visible:outline-blue-600"
                     >
-                      <span className="material-symbols-outlined text-[22px]">arrow_upward</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[20px]">arrow_downward</span>
                     </button>
-                  </div>
-                </div>
-              </footer>
+                  )}
+                  {composer}
+                </footer>
+              )}
             </section>
           </div>
         </div>
@@ -1161,17 +1330,7 @@ export default function AIAgent() {
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                handleNewChat()
-                setMobileHistoryOpen(false)
-              }}
-              className="mb-4 flex h-11 items-center justify-center rounded-lg bg-[#2b59ff] text-[14px] font-bold text-white transition hover:bg-[#1f4bf1]"
-            >
-              <span className="material-symbols-outlined mr-2 text-[18px]">add</span>
-              Chat mới
-            </button>
+            <div className="mb-4">{newChatButton}</div>
 
             {isAuthenticated && resumeOptions.length > 0 && (
               <label className="mb-4 block rounded-2xl border border-slate-100 bg-slate-50 p-3">
@@ -1181,6 +1340,7 @@ export default function AIAgent() {
                   onChange={(event) => setSelectedResumeId(event.target.value)}
                   className="h-10 w-full rounded-full border border-slate-200 bg-white px-4 text-[13px] font-medium text-slate-700 outline-none"
                 >
+                  <option value="">Không dùng CV</option>
                   {resumeOptions.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.title}
@@ -1192,64 +1352,27 @@ export default function AIAgent() {
 
             <div className="mb-2 flex items-center justify-between">
               <p className="text-[13px] font-bold text-slate-500">Lịch sử trò chuyện</p>
-              <button
-                type="button"
-                onClick={handleClearConversations}
-                className="rounded-md px-2 py-1 text-[12px] font-bold text-[#2b59ff] transition hover:bg-blue-50"
-              >
-                Chat mới
-              </button>
+              {searchButton}
             </div>
+            {historySearch}
 
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
               {isLoadingSessions ? (
                 <div className="rounded-[14px] border border-dashed border-slate-200 px-4 py-5 text-center text-[13px] leading-6 text-slate-500">
                   Đang tải danh sách session...
                 </div>
-              ) : conversations.length ? (
-                <div className="space-y-1">
-                  {conversations.map((conversation) => {
-                    const sessionId = conversation.sessionId || conversation.id
-                    const active = activeSessionId === sessionId
-                    return (
-                      <div
-                        key={conversation.id}
-                        className={`flex items-center gap-2 rounded-[14px] px-2 py-2 ${
-                          active ? 'bg-blue-50 text-[#1e58b1]' : 'text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleSelectConversation(conversation)}
-                          className="flex min-w-0 flex-1 items-center gap-3 rounded-[12px] px-1 py-1 text-left text-[13px] font-medium"
-                        >
-                          <span className="material-symbols-outlined text-[16px] text-[#2489d2]">forum</span>
-                          <span className="min-w-0 flex-1 truncate">{conversation.title}</span>
-                          <span className="text-[11px] text-slate-400">{formatTime(conversation.updatedAt)}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(event) => handleDeleteConversation(conversation, event)}
-                          disabled={deletingSessionId === sessionId}
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
-                          title="Xóa session"
-                        >
-                          <span className="material-symbols-outlined text-[16px]">delete</span>
-                        </button>
-                      </div>
-                    )
-                  })}
-                </div>
+              ) : visibleConversations.length ? (
+                visibleConversations.map(renderConversation)
               ) : (
                 <div className="rounded-[14px] border border-dashed border-slate-200 px-4 py-5 text-center text-[13px] leading-6 text-slate-500">
-                  Chưa có hội thoại nào.
+                  {query ? 'Không tìm thấy cuộc trò chuyện.' : 'Chưa có hội thoại nào.'}
                 </div>
               )}
             </div>
           </aside>
         </div>
       )}
-      <CvPreviewModal resume={previewResume} onClose={() => setPreviewResume(null)} />
+      {previewResume && <CvPreviewModal key={previewResume.cvUrl} resume={previewResume} onClose={() => setPreviewResume(null)} />}
     </div>
   )
 }

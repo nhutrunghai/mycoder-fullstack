@@ -11,7 +11,7 @@ function textContent(node) {
   return Children.toArray(node.props.children).map(textContent).join(' ')
 }
 
-export default function AdminTable({ tableId, records = [], selectionScopeRows, bulkActions = [], onBulkComplete, exportRows, exportFormats = ['json', 'csv'], disabled = false, scopeKey, onExportError, onView, onEdit, onCreate, formId, runBatch, children, ...props }) {
+export default function AdminTable({ tableId, records = [], selectionScopeRows, allowSelection = true, bulkActions = [], onBulkComplete, exportRows, exportFormats = ['json', 'csv'], disabled = false, scopeKey, onExportError, onView, onEdit, onCreate, formId, runBatch, children, ...props }) {
   const [hidden, setHidden] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(`admin-table-columns:${tableId}`) || '[]')
@@ -26,11 +26,11 @@ export default function AdminTable({ tableId, records = [], selectionScopeRows, 
   const [exporting, setExporting] = useState(false)
   const scope = JSON.stringify([scopeKey, (selectionScopeRows || records).map((row) => String(row._id))])
   if (selection.scope !== scope) setSelection({ scope, ids: [] })
-  const selected = selection.scope === scope ? selection.ids : []
+  const selected = allowSelection && selection.scope === scope ? selection.ids : []
   const recordIds = new Set(records.map(record => String(record._id)))
   const selectedIds = new Set(selected)
   const selectedRecords = records.filter((record) => selectedIds.has(String(record._id)))
-  const selectable = records.length > 0
+  const selectable = allowSelection && records.length > 0
   const sections = Children.toArray(children)
   const head = sections.find((section) => section.type === 'thead')
   const headerRow = Children.toArray(head?.props.children).find((row) => row.type === 'tr')

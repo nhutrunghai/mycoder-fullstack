@@ -97,8 +97,17 @@ describe('agent answer synthesizer service', () => {
     )
 
     expect(result.sources).toEqual([])
-    expect(result.answer).toContain('chưa có đủ dữ liệu')
+    expect(result.answer).toContain('Dịch vụ tìm việc')
     expect(generateJson).not.toHaveBeenCalled()
+  })
+
+  it.each([1, 2, 3])('only offers a next page if available on page %i', async (page) => {
+    const result = await service.synthesize('Backend', validPlan as never, {
+      status: 'completed', plan_status: 'ready',
+      steps: [{ step_id: 'search', tool: 'search_jobs', status: 'completed', sources: [],
+        data: { page, total_pages: 2, total: 7, items: [] } }]
+    })
+    expect(result.answer.includes('xem tiếp')).toBe(page === 1)
   })
 
   it('synthesizes successful data and filters duplicate or fabricated source ids', async () => {
@@ -171,7 +180,8 @@ describe('agent answer synthesizer service', () => {
     expect(result.sources).toEqual([{ source_id: 'job:job-1', type: 'job', id: 'job-1', title: 'Frontend Engineer' }])
   })
 
-  it('builds a grounded detail answer without letting the LLM select another job', async () => {
+  it('rejects a fabricated citation and falls back to the real job', async () => {
+    generateJson.mockResolvedValueOnce({ answer: 'AWS DevOps Engineer', source_ids: ['job:fake'] })
     const result = await service.synthesize(
       'Giải thích job đầu tiên trong danh sách mới',
       validPlan as never,
@@ -203,10 +213,39 @@ describe('agent answer synthesizer service', () => {
 
     expect(result.answer).toContain('Azure DevOps Engineer')
     expect(result.answer).not.toContain('AWS DevOps Engineer')
-    expect(generateJson).not.toHaveBeenCalled()
+    expect(generateJson).toHaveBeenCalledTimes(1)
   })
 
-  it('chooses the lower-level job for a beginner comparison from grounded data', async () => {
+  it('renders only the requested salary with server data and preserves position and context', async () => {
+    generateJson.mockResolvedValueOnce({ answer: 'Mức lương là {{salary_1}}.', source_ids: ['job:job-3'] })
+    const result = await service.synthesize('Lương thì sao?', validPlan as never, {
+      status: 'completed', plan_status: 'ready', steps: [{
+        step_id: 'detail', status: 'completed', tool: 'get_job_detail',
+        data: { job_id: 'job-3', title: 'Developer', salary: { min: 20000000, max: 30000000, currency: 'VND' } },
+        sources: [{ type: 'job', id: 'job-3' }]
+      }]
+    }, undefined, 'Tôi hỏi job thứ ba', ['job-1', 'job-2', 'job-3'])
+    expect(result.answer).toBe('Mức lương là 20.000.000 - 30.000.000 VND.')
+    const prompt = generateJson.mock.calls[0][0].prompt
+    expect(prompt).toContain('"position":3')
+    expect(prompt).toContain('Tôi hỏi job thứ ba')
+  })
+
+  it.each(['Lương 99 triệu', 'Xem https://example.com', 'Lương {{salary_9}}', 'Có 888 công việc'])(
+    'falls back to verified search metadata for an ungrounded answer: %s', async answer => {
+      generateJson.mockResolvedValueOnce({ answer, source_ids: [] })
+      const result = await service.synthesize('Frontend', validPlan as never, {
+        status: 'completed', plan_status: 'ready', steps: [{
+          step_id: 'search', status: 'completed', tool: 'search_jobs', sources: [],
+          data: { items: [{ job_id: 'job-1', title: 'Frontend' }], total: 1, page: 1, total_pages: 1 }
+        }]
+      })
+      expect(result.answer).toBe('Có 1 công việc phù hợp. Trang 1/1.')
+    }
+  )
+
+  it('preserves both job cards when the recommendation cites only one', async () => {
+    generateJson.mockResolvedValueOnce({ answer: 'Frontend Intern phù hợp hơn cho người mới bắt đầu.', source_ids: ['job:job-1'] })
     const result = await service.synthesize(
       'Trong hai job đó, job nào phù hợp hơn cho người mới bắt đầu?',
       validPlan as never,
@@ -236,10 +275,12 @@ describe('agent answer synthesizer service', () => {
     expect(result.answer).toContain('Frontend Intern')
     expect(result.answer.split('\n')[0]).toContain('Frontend Intern')
     expect(result.answer).toContain('phù hợp hơn cho người mới bắt đầu')
-    expect(generateJson).not.toHaveBeenCalled()
+    expect(result.sources.map(s => s.id)).toEqual(['job-1', 'job-2'])
+    expect(generateJson).toHaveBeenCalledTimes(1)
   })
 
-  it('puts a Vietnamese beginner recommendation before the compared job list', async () => {
+  it('does not append a duplicate list to a focused comparison', async () => {
+    generateJson.mockResolvedValueOnce({ answer: 'Bạn nên cân nhắc Frontend Intern.', source_ids: [] })
     const result = await service.synthesize(
       'Trong hai job \u0111\u00f3, job n\u00e0o ph\u00f9 h\u1ee3p h\u01a1n cho ng\u01b0\u1eddi m\u1edbi b\u1eaft \u0111\u1ea7u?',
       validPlan as never,
@@ -264,11 +305,12 @@ describe('agent answer synthesizer service', () => {
     )
 
     expect(result.answer.split('\n')[0]).toContain('Frontend Intern')
-    expect(result.answer.indexOf('Frontend Intern')).toBeLessThan(result.answer.indexOf('1. **Frontend Intern**'))
-    expect(generateJson).not.toHaveBeenCalled()
+    expect(result.answer).toBe('Bạn nên cân nhắc Frontend Intern.')
+    expect(generateJson.mock.calls[0][0].prompt).toContain('Frontend Lead')
   })
 
-  it('does not recommend senior roles as suitable for beginners', async () => {
+  it('does not invent a recommendation if the model fails during comparison', async () => {
+    generateJson.mockRejectedValueOnce(new Error('offline'))
     const result = await service.synthesize(
       'Which job is better for a fresher?',
       validPlan as never,
@@ -292,10 +334,10 @@ describe('agent answer synthesizer service', () => {
       }
     )
 
-    expect(result.answer).toContain('kh\u00f4ng ph\u00f9 h\u1ee3p')
-    expect(result.answer).toContain('Intern')
+    expect(result.answer).toContain('Frontend Manager')
+    expect(result.answer).not.toContain('Intern')
     expect(result.answer).not.toContain('Frontend Lead** ph\u00f9 h\u1ee3p h\u01a1n')
-    expect(generateJson).not.toHaveBeenCalled()
+    expect(generateJson).toHaveBeenCalledTimes(1)
   })
 
   it('returns an explicit state when a selected CV or policy corpus is not ready', async () => {

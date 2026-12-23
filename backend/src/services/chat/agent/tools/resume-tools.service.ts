@@ -78,9 +78,9 @@ type SafeMatchedJob = {
   match_context: string[]
 }
 
-const MAX_RESUME_CHUNKS = 6
+const cvChunkLimit = (context: AgentToolExecutionContext) => Math.min(context.cvReviewLimit ?? 6, 20)
 const MAX_MATCHED_JOBS = 20
-const MAX_JOB_QUERY_LENGTH = 2000
+const MAX_JOB_QUERY_LENGTH = 1800
 const DEFAULT_MATCH_QUERY = 'Hãy phân tích kỹ năng và kinh nghiệm trong CV này'
 
 function isNotFoundError(error: unknown): error is AppError {
@@ -225,7 +225,7 @@ export class AgentResumeToolsService {
       }
     }
 
-    const limit = Math.min(args.limit ?? MAX_RESUME_CHUNKS, MAX_RESUME_CHUNKS)
+    const limit = Math.min(args.limit ?? 20, cvChunkLimit(context))
     const retrievedChunks = await resumeChatRetrievalService.retrieveForCvReview(args.query, resume, limit)
     const chunks: SafeResumeChunk[] = retrievedChunks.map((chunk) => ({
       chunk_id: chunk.chunk_id,
@@ -281,7 +281,7 @@ export class AgentResumeToolsService {
     const retrievedChunks = await resumeChatRetrievalService.retrieveForCvReview(
       retrievalQuery,
       resume,
-      MAX_RESUME_CHUNKS
+      cvChunkLimit(context)
     )
     const chunks: SafeResumeChunk[] = retrievedChunks.map((chunk) => ({
       chunk_id: chunk.chunk_id,

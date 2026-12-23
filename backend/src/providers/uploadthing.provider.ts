@@ -126,6 +126,13 @@ class UploadThingProvider {
     return this.utapi.deleteFiles(fileKey)
   }
 
+  async uploadPolicyPdf(bytes: Buffer, name: string) {
+    const file = new UTFile([new Uint8Array(bytes)], name, { type: 'application/pdf' })
+    const result = await this.utapi.uploadFiles(file).catch(() => null)
+    if (!result?.data) throw new AppError({ statusCode: 502, message: 'Không lưu được PDF trên UploadThing. Hãy thử lại.' })
+    return { key: result.data.key, url: result.data.ufsUrl }
+  }
+
   async uploadCompanyImage(bytes: Buffer, mime: string, extension: string) {
     const file = new UTFile([new Uint8Array(bytes)], `company.${extension}`, { type: mime })
     const result = await this.utapi.uploadFiles(file).catch(() => null)

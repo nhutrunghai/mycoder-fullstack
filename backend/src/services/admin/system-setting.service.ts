@@ -201,14 +201,15 @@ class AdminSystemSettingService {
     )
   }
 
-  async testRagChatConnection(requestedProvider?: LlmProvider) {
+  async testRagChatConnection(requestedProvider?: LlmProvider, requestedModel?: string) {
     const config = await this.getRagChatConfig()
     const provider = requestedProvider || config.provider
+    const model = requestedModel?.trim() || (provider === config.provider ? config.chat_model?.trim() : undefined)
     const startedAt = Date.now()
 
     if (provider === 'openai') {
       const apiKey = await this.getOpenAiApiKey()
-      const testModel = config.chat_model?.trim() || 'gpt-4o-mini'
+      const testModel = model || 'gpt-4o-mini'
 
       if (!apiKey) {
         return {
@@ -227,8 +228,8 @@ class AdminSystemSettingService {
           `${env.OPENAI_BASE_URL}/chat/completions`,
           {
             model: testModel,
-            messages: [{ role: 'user', content: 'ping' }],
-            ...(testModel.startsWith('o1') || testModel.startsWith('o3') ? { max_completion_tokens: 25 } : { max_tokens: 5 })
+            messages: [{ role: 'user', content: 'Reply only with pong.' }],
+            max_completion_tokens: 64
           },
           {
             headers: {
@@ -245,7 +246,7 @@ class AdminSystemSettingService {
           provider,
           model: testModel,
           latency_ms,
-          response_sample: response.data?.choices?.[0]?.message?.content?.trim() || 'pong',
+          response_sample: response.data?.choices?.[0]?.message?.content?.trim() || null,
           checked_at: new Date()
         }
       } catch (error) {
@@ -276,7 +277,7 @@ class AdminSystemSettingService {
     } else {
       // gemini
       const apiKey = await this.getGeminiApiKey()
-      const testModel = config.chat_model?.trim() || 'gemini-2.0-flash'
+      const testModel = model || 'gemini-2.0-flash'
 
       if (!apiKey) {
         return {

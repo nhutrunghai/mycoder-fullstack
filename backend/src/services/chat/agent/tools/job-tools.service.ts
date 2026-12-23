@@ -4,6 +4,9 @@ import companyService from '~/services/client/company.service'
 
 export type AgentToolExecutionContext = {
   user_id: string
+  defaultSearchLimit?: number
+  jobExplanationLimit?: number
+  cvReviewLimit?: number
 }
 
 export type AgentToolSource = {
@@ -85,6 +88,7 @@ const toSearchParams = (args: SearchJobsArguments | CountJobsArguments, limit: n
   location: args.location,
   job_type: args.job_type,
   level: args.level,
+  exclude_level: args.exclude_level,
   category_id: args.category_id,
   salary: args.salary,
   page: 'page' in args && typeof args.page === 'number' ? args.page : 1,
@@ -94,9 +98,9 @@ const toSearchParams = (args: SearchJobsArguments | CountJobsArguments, limit: n
 export class AgentJobToolsService {
   async searchJobs(
     args: SearchJobsArguments,
-    _context: AgentToolExecutionContext
+    context: AgentToolExecutionContext
   ): Promise<AgentToolExecutionResult<'search_jobs', { items: PublicJobSummary[]; total: number; page: number; limit: number; total_pages: number }>> {
-    const limit = Math.min(args.limit ?? 10, 20)
+    const limit = Math.min(args.limit ?? context.defaultSearchLimit ?? 5, 20)
     const result = await jobsService.searchPublicJobsForChat(toSearchParams(args, limit))
     const items = result.items.map((job) => ({
       job_id: String(job._id),
@@ -135,7 +139,7 @@ export class AgentJobToolsService {
     const filters = {
       ...args
     }
-    const total = await jobsService.countPublicJobs(toSearchParams(filters, 1))
+    const { pagination: { total } } = await jobsService.searchPublicJobsForChat(toSearchParams(filters, 1))
 
     return {
       tool: 'count_jobs',
@@ -151,21 +155,22 @@ export class AgentJobToolsService {
     args: CompareJobsArguments,
     _context: AgentToolExecutionContext
   ): Promise<AgentToolExecutionResult<'compare_jobs', CompareJobsData>> {
-    const details = await Promise.all(args.job_ids.map((jobId) => jobsService.getPublicJobDetail(jobId)))
     const items: PublicJobDetailData[] = []
     const sources: AgentToolSource[] = []
 
-    for (const detail of details) {
-      if (!detail) {
-        continue
-      }
-
-      const data = this.toPublicJobDetailData(detail)
-      items.push(data)
-      sources.push(
-        { type: 'job', id: data.job_id, title: data.title },
-        { type: 'company', id: data.company.company_id, title: data.company.company_name }
+    for (let start = 0; start < Math.min(args.job_ids.length, 20); start += 10) {
+      const details = await Promise.all(
+        args.job_ids.slice(start, start + 10).map((jobId) => jobsService.getPublicJobDetail(jobId))
       )
+      for (const detail of details) {
+        if (!detail) continue
+        const data = this.toPublicJobDetailData(detail)
+        items.push(data)
+        sources.push(
+          { type: 'job', id: data.job_id, title: data.title },
+          { type: 'company', id: data.company.company_id, title: data.company.company_name }
+        )
+      }
     }
 
     return {
@@ -199,9 +204,10 @@ export class AgentJobToolsService {
 
   async getJobDetails(
     args: GetJobDetailsArguments,
-    _context: AgentToolExecutionContext
+    context: AgentToolExecutionContext
   ): Promise<AgentToolExecutionResult<'get_job_details', { items: PublicJobDetailData[] }>> {
-    const details = await Promise.all(args.job_ids.map((jobId) => jobsService.getPublicJobDetail(jobId)))
+    const limit = Math.min(context.jobExplanationLimit ?? 5, 20)
+    const details = await Promise.all(args.job_ids.slice(0, limit).map((jobId) => jobsService.getPublicJobDetail(jobId)))
     const items: PublicJobDetailData[] = []
     const sources: AgentToolSource[] = []
 

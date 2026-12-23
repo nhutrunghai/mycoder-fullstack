@@ -1,6 +1,6 @@
 import ElasticsearchConfig from '~/configs/elasticsearch.config.js'
 import env from '~/configs/env.config.js'
-import { generateOpenAiEmbedding } from '~/services/chat/ai/embedding.service.js'
+import { generatePolicyEmbedding } from '~/services/chat/ai/policy-embedding.service.js'
 
 export type PolicyChunkSearchDocument = {
   policy_document_id: string
@@ -19,7 +19,7 @@ type ElasticsearchClientProvider = () => ReturnType<typeof ElasticsearchConfig.g
 class PolicyRetrievalService {
   constructor(
     private readonly clientProvider: ElasticsearchClientProvider = () => ElasticsearchConfig.getInstance(),
-    private readonly embeddingGenerator: PolicyEmbeddingGenerator = generateOpenAiEmbedding
+    private readonly embeddingGenerator: PolicyEmbeddingGenerator = generatePolicyEmbedding
   ) {}
 
   async search(query: string, limit: number): Promise<PolicyChunkSearchDocument[]> {

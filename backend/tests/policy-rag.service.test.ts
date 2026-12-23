@@ -20,6 +20,11 @@ jest.mock('../src/configs/search.config.js', () => ({
 }))
 
 import { POLICY_EMBEDDING_DIMS } from '../src/configs/search.config.js'
+jest.mock('../src/services/admin/system-setting.service.js', () => ({
+  __esModule: true,
+  default: { getOpenAiApiKey: jest.fn() }
+}))
+
 import PolicyDocument from '../src/models/schema/system/policyDocuments.schema.js'
 import { AgentPolicyToolsService } from '../src/services/chat/agent/tools/policy-tools.service.js'
 import { PolicyIngestionService } from '../src/services/chat/ingestion/policy-ingestion.service.js'
@@ -29,6 +34,18 @@ import { PolicyRetrievalService } from '../src/services/chat/retrieval/policy-re
 const policyDocumentId = '507f1f77bcf86cd799439011'
 
 describe('policy RAG services', () => {
+  it('preserves the end of long documents in readable excerpts', async () => {
+    const indexPolicyChunks = jest.fn().mockResolvedValue({ indexed: 4 })
+    const service = new PolicyIngestionService({ deletePolicyChunks: jest.fn(), indexPolicyChunks } as never)
+    await service.ingestPolicyDocument(new PolicyDocument({
+      _id: new ObjectId(policyDocumentId), title: 'Quy định',
+      content: 'Điều khoản áp dụng. '.repeat(100) + 'Nội dung cuối tài liệu.'
+    }))
+    const chunks = indexPolicyChunks.mock.calls[0][0]
+    expect(chunks.length).toBeGreaterThan(1)
+    for (const chunk of chunks) expect(chunk.text.length).toBeLessThanOrEqual(500)
+    expect(chunks.at(-1).text).toContain('Nội dung cuối tài liệu.')
+  })
   it('filters archived chunks at Elasticsearch query and result boundaries', async () => {
     const embeddingGenerator = jest.fn().mockResolvedValue(Array(POLICY_EMBEDDING_DIMS).fill(0.1))
     const search = jest.fn().mockResolvedValue({

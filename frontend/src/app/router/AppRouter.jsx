@@ -48,6 +48,7 @@ const AdminJobPromotionPlans = lazy(() => import('../../pages/admin/AdminJobProm
 const AdminWalletTransactions = lazy(() => import('../../pages/admin/AdminWalletTransactions.jsx'))
 const AdminSePayConfig = lazy(() => import('../../pages/admin/AdminSePayConfig.jsx'))
 const AdminRagChatConfig = lazy(() => import('../../pages/admin/AdminRagChatConfig.jsx'))
+const AdminPolicies = lazy(() => import('../../pages/admin/AdminPolicies.jsx'))
 const AdminAuditLogs = lazy(() => import('../../pages/admin/AdminAuditLogs.jsx'))
 
 const protectedPage = (element) => <RequireAuth>{element}</RequireAuth>
@@ -137,6 +138,7 @@ export default function AppRouter() {
         <Route path="/admin/wallet-transactions" element={<AdminWalletTransactions />} />
         <Route path="/admin/sepay-config" element={<AdminSePayConfig />} />
         <Route path="/admin/rag-chat-config" element={<AdminRagChatConfig />} />
+        <Route path="/admin/policy-documents" element={<AdminPolicies />} />
         <Route path="/admin/audit-logs" element={<AdminAuditLogs />} />
 
         <Route path="*" element={<Navigate to="/" replace />} />

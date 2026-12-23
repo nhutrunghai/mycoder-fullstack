@@ -107,6 +107,13 @@ describe('agent resume tools service', () => {
     expect(mockedResumeRetrievalService.retrieveForCvReview).not.toHaveBeenCalled()
   })
 
+  it.each([[15, undefined, 15], [3, 12, 3], [15, 2, 2]])('bounds review by admin setting %i and request %s', async (cvReviewLimit, limit, expected) => {
+    mockedResumeService.getResumeForChat.mockResolvedValueOnce(createResume({ status: 'completed', chunks_indexed: 20 }) as never)
+    mockedResumeRetrievalService.retrieveForCvReview.mockResolvedValueOnce([])
+    await service.searchResumeChunks({ query: 'React', limit }, { ...context, cvReviewLimit })
+    expect(mockedResumeRetrievalService.retrieveForCvReview).toHaveBeenCalledWith('React', expect.anything(), expected)
+  })
+
   it('retrieves completed resumes with bounded limits and safe chunks', async () => {
     mockedResumeService.getResumeForChat.mockResolvedValueOnce(
       createResume({ status: 'completed', chunks_indexed: 3 }) as never
@@ -203,14 +210,14 @@ describe('agent resume tools service', () => {
         category_id: '507f1f77bcf86cd799439014',
         limit: 99
       } as never,
-      context
+      { ...context, cvReviewLimit: 9 }
     )
 
     expect(mockedResumeService.getResumeForChat).toHaveBeenCalledWith(userId, undefined)
     expect(mockedResumeRetrievalService.retrieveForCvReview).toHaveBeenCalledWith(
       expect.stringMatching(/\S/),
       expect.anything(),
-      6
+      9
     )
     const [query, limit] = mockedJobRetrievalService.retrieveForJobSearch.mock.calls[0]
     expect(query).toContain('Da Nang')

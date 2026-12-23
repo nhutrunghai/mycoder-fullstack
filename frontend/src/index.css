@@ -2,6 +2,27 @@
 @tailwind components;
 @tailwind utilities;
 
+.agent-typing-dot {
+  animation: agent-typing 1.1s ease-in-out infinite both;
+}
+
+@keyframes agent-typing {
+  0%, 50%, 100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(var(--typing-lift, -5px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-typing-dot {
+    --typing-lift: 0px;
+  }
+}
+
 * {
   box-sizing: border-box;
 }

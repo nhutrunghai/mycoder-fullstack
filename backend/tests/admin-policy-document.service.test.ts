@@ -10,6 +10,14 @@ const mockFind = jest.fn()
 const mockIngestPolicyDocument = jest.fn()
 const mockReindexPolicyDocument = jest.fn()
 const mockRemovePolicyDocument = jest.fn()
+const mockUploadPdf = jest.fn()
+const mockFindOneAndUpdate = jest.fn()
+jest.mock('../src/providers/uploadthing.provider.js', () => ({
+  __esModule: true, default: { uploadPolicyPdf: mockUploadPdf }
+}))
+jest.mock('../src/services/admin/policy-pdf.service.js', () => ({
+  extractPolicyPdf: async () => ({ content: 'Văn bản tài liệu', pages: 2, title: 'Chính sách mới' })
+}))
 
 jest.mock('../src/configs/database.config.js', () => ({
   __esModule: true,
@@ -17,6 +25,7 @@ jest.mock('../src/configs/database.config.js', () => ({
     policyDocuments: {
       insertOne: mockInsertOne,
       findOne: mockFindOne,
+      findOneAndUpdate: mockFindOneAndUpdate,
       updateOne: mockUpdateOne,
       deleteOne: mockDeleteOne,
       countDocuments: mockCountDocuments,
@@ -62,6 +71,28 @@ describe('admin policy document lifecycle', () => {
     mockIngestPolicyDocument.mockResolvedValue({ status: 'completed', chunks_indexed: 1 })
     mockReindexPolicyDocument.mockResolvedValue({ status: 'completed', chunks_indexed: 1 })
     mockRemovePolicyDocument.mockResolvedValue({})
+  })
+
+  it('keeps the previous version when PDF indexing fails and permits retry', async () => {
+    mockFindOne.mockResolvedValueOnce(activeDocument)
+    mockUploadPdf.mockResolvedValue({ key: 'test', url: 'https://example.com/file.pdf' })
+    mockIngestPolicyDocument.mockRejectedValueOnce(new Error('offline'))
+    await expect(adminPolicyDocumentService.uploadPdf(Buffer.from('pdf'), 'test.pdf', documentId))
+      .rejects.toMatchObject({ statusCode: 502 })
+    expect(mockDeleteOne).not.toHaveBeenCalled()
+    const staged = mockInsertOne.mock.calls[0][0]
+    expect(mockUpdateOne).toHaveBeenCalledWith({ _id: staged._id }, { $set: expect.objectContaining({ indexing: 'failed' }) })
+    mockFindOneAndUpdate.mockResolvedValueOnce(staged).mockResolvedValueOnce({ ...staged, indexing: 'ready' })
+    mockFindOne.mockResolvedValueOnce(activeDocument)
+    await expect(adminPolicyDocumentService.retryPdf(staged._id)).resolves.toMatchObject({ indexing: 'ready' })
+    expect(mockDeleteOne).toHaveBeenCalledWith({ _id: documentId })
+    expect(mockUploadPdf).toHaveBeenCalledTimes(1)
+  })
+
+  it('blocks text edits to an uploaded PDF', async () => {
+    mockFindOne.mockResolvedValueOnce({ ...activeDocument, pdf: {}, indexing: 'ready' })
+    await expect(adminPolicyDocumentService.updateDocument(documentId, { content: 'changed' }))
+      .rejects.toMatchObject({ statusCode: 409 })
   })
 
   it('creates Mongo document then indexes it before returning searchable success', async () => {

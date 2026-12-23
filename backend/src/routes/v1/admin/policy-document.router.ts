@@ -1,7 +1,8 @@
-import { Router } from 'express'
+import { Router, raw } from 'express'
 import { UserRole } from '~/constants/enums.js'
 import {
   createAdminPolicyDocumentController,
+  publishAdminPdfController,
   deleteAdminPolicyDocumentController,
   getAdminPolicyDocumentDetailController,
   getAdminPolicyDocumentsController,
@@ -20,6 +21,10 @@ import {
 
 const router = Router()
 router.use(adminAuthMiddleware, authorizeAdmin([UserRole.ADMIN]))
+const pdf = raw({ type: 'application/pdf', limit: '5mb' })
+router.post('/pdf', adminLimiter, pdf, publishAdminPdfController)
+router.post('/:documentId/pdf', adminLimiter, validate(adminPolicyDocumentIdValidator), pdf, publishAdminPdfController)
+router.post('/:documentId/retry', adminLimiter, validate(adminPolicyDocumentIdValidator), publishAdminPdfController)
 router.get('/', validate(getAdminPolicyDocumentsValidator), getAdminPolicyDocumentsController)
 router.get('/:documentId', validate(adminPolicyDocumentIdValidator), getAdminPolicyDocumentDetailController)
 router.post('/', adminLimiter, validate(createAdminPolicyDocumentValidator), createAdminPolicyDocumentController)

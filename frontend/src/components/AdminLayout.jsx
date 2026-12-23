@@ -31,6 +31,7 @@ const navGroups = [
     items: [
       { key: 'sepay-config', label: 'Cấu hình SePay', to: '/admin/sepay-config', icon: 'sync_alt', keywords: 'cài đặt thanh toán webhook' },
       { key: 'rag-chat-config', label: 'Cấu hình RAG Chat', to: '/admin/rag-chat-config', icon: 'chat_bubble_outline', keywords: 'chatbot AI cài đặt' },
+      { key: 'policy-documents', label: 'Tài liệu chính sách', to: '/admin/policy-documents', icon: 'library_books', keywords: 'PDF tài liệu chatbot' },
       { key: 'audit-logs', label: 'Nhật ký vận hành', to: '/admin/audit-logs', icon: 'format_list_bulleted', keywords: 'nhật ký admin audit log lịch sử' },
     ],
   },

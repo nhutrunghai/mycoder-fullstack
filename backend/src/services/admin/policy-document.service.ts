@@ -4,6 +4,16 @@ import databaseService from '~/configs/database.config.js'
 import { AppError } from '~/errors/app-error.js'
 import PolicyDocument, { PolicyDocumentStatus } from '~/models/schema/system/policyDocuments.schema.js'
 import policyIngestionService from '~/services/chat/ingestion/policy-ingestion.service.js'
+import logger from '~/configs/logger.config.js'
+import storage from '~/providers/uploadthing.provider.js'
+import { extractPolicyPdf } from './policy-pdf.service.js'
+
+const conflict = () => new AppError({ statusCode: 409, message: 'Trạng thái tài liệu đã thay đổi. Hãy tải lại danh sách.' })
+const expired = () => new Date(Date.now() - 15 * 60 * 1000)
+
+async function removeFile(key: string) {
+  await storage.deleteFile(key).catch(() => logger.warn({ key }, 'Policy PDF cleanup failed'))
+}
 
 type PolicyDocumentInput = {
   title: string
@@ -62,7 +72,8 @@ class AdminPolicyDocumentService {
     ])
 
     return {
-      documents,
+      documents: documents.map(doc => doc.indexing === 'processing' && doc.updated_at < expired()
+        ? { ...doc, indexing: 'failed' } : doc),
       pagination: {
         page,
         limit,
@@ -76,6 +87,59 @@ class AdminPolicyDocumentService {
     const document = await databaseService.policyDocuments.findOne({ _id: documentId })
     if (!document) throw notFoundError()
     return document
+  }
+
+  async uploadPdf(bytes: Buffer, filename: string, replaces?: ObjectId) {
+    const previous = replaces ? await this.getDocumentById(replaces) : null
+    if (previous?.indexing && previous.indexing !== 'ready') throw conflict()
+    const { content, pages, title } = await extractPolicyPdf(bytes)
+    const name = filename.replace(/[\x00-\x1f/\\]/g, '').replace(/\.pdf$/i, '').trim().slice(0, 180) || 'policy'
+    const file = await storage.uploadPolicyPdf(bytes, `${name}.pdf`)
+    const id = new ObjectId()
+    const document = new PolicyDocument({
+      _id: id, title: title || name, content, status: 'archived', source_url: file.url,
+      version: String((Number(previous?.version) || (previous ? 1 : 0)) + 1)
+    })
+    document.pdf = { name: `${name}.pdf`, bytes: bytes.length, key: file.key, pages, chunks: 0, replaces }
+    document.indexing = 'processing'
+    try {
+      await databaseService.policyDocuments.insertOne(document)
+    } catch (error) {
+      await removeFile(file.key)
+      throw error
+    }
+    return this.publishPdf(id, document)
+  }
+
+  async retryPdf(id: ObjectId) {
+    const document = await databaseService.policyDocuments.findOneAndUpdate({
+      _id: id, pdf: { $exists: true },
+      $or: [{ indexing: 'failed' }, { indexing: 'processing', updated_at: { $lt: expired() } }]
+    }, { $set: { indexing: 'processing', updated_at: new Date() } }, { returnDocument: 'after' })
+    if (!document) throw conflict()
+    return this.publishPdf(id, document)
+  }
+
+  private async publishPdf(id: ObjectId, document: PolicyDocument) {
+    const replaces = document.pdf?.replaces
+    try {
+      const result = await policyIngestionService.ingestPolicyDocument({ ...document, status: 'active' })
+      if (!result.chunks_indexed) throw new Error('Empty index')
+      await databaseService.policyDocuments.updateOne({ _id: id }, {
+        $set: { 'pdf.chunks': result.chunks_indexed, updated_at: new Date() }
+      })
+      if (replaces) await this.deleteDocument(replaces)
+    } catch {
+      await policyIngestionService.removePolicyDocument(String(id)).catch(() => undefined)
+      await databaseService.policyDocuments.updateOne({ _id: id }, {
+        $set: { indexing: 'failed', updated_at: new Date() }
+      })
+      throw new AppError({ statusCode: 502, errorCode: 'POLICY_STAGED', message: 'Chưa phát hành được PDF. Chọn Thử lại trong danh sách tài liệu.' })
+    }
+    return databaseService.policyDocuments.findOneAndUpdate({ _id: id }, {
+      $set: { indexing: 'ready', status: 'active', updated_at: new Date() },
+      $unset: { 'pdf.replaces': '' }
+    }, { returnDocument: 'after' })
   }
 
   async createDocument(input: PolicyDocumentInput) {
@@ -108,6 +172,10 @@ class AdminPolicyDocumentService {
 
   async updateDocument(documentId: ObjectId, input: PolicyDocumentUpdate) {
     const current = await this.getDocumentById(documentId)
+    if (current.pdf && (current.indexing !== 'ready' || Object.keys(input).some(key => key !== 'status'))) {
+      throw conflict()
+    }
+    if (current.pdf && input.status === current.status) return current
     const next = new PolicyDocument({
       ...current,
       ...this.normalizeInput(input),
@@ -151,15 +219,20 @@ class AdminPolicyDocumentService {
 
   async deleteDocument(documentId: ObjectId) {
     const current = await this.getDocumentById(documentId)
+    if (current.indexing === 'processing' && current.updated_at >= expired()) throw conflict()
     await policyIngestionService.removePolicyDocument(String(documentId))
 
     try {
-      await databaseService.policyDocuments.deleteOne({ _id: documentId })
+      const result = await databaseService.policyDocuments.deleteOne({ _id: documentId })
+      if (!result.deletedCount) throw conflict()
     } catch (error) {
-      await policyIngestionService.ingestPolicyDocument(current).catch(() => undefined)
+      if (!(error instanceof AppError) && current.status === 'active') {
+        await policyIngestionService.ingestPolicyDocument(current).catch(() => undefined)
+      }
       throw error
     }
 
+    if (current.pdf) await removeFile(current.pdf.key)
     return current
   }
 

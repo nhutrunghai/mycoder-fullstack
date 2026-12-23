@@ -24,13 +24,14 @@ const jobFiltersShape = {
   location: locationSchema.optional(),
   job_type: jobTypeSchema.optional(),
   level: levelSchema.optional(),
+  exclude_level: levelSchema.optional(),
   category_id: categoryIdSchema.optional(),
   salary: salarySchema.optional()
 }
 
 const requireJobFilter = <T extends z.ZodRawShape>(schema: z.ZodObject<T>) =>
   schema.superRefine((value, ctx) => {
-    if (!Object.values(value).some((item) => item !== undefined)) {
+    if (!Object.entries(value).some(([key, item]) => key in jobFiltersShape && item !== undefined)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'At least one job filter is required.'
@@ -61,7 +62,7 @@ const getJobDetailsSchema = z
     job_ids: z
       .array(objectIdSchema)
       .min(1)
-      .max(10)
+      .max(20)
       .refine((jobIds) => new Set(jobIds).size === jobIds.length, 'Job IDs must be unique.')
   })
   .strict()
@@ -71,7 +72,7 @@ const compareJobsSchema = z
     job_ids: z
       .array(objectIdSchema)
       .min(2)
-      .max(4)
+      .max(20)
       .refine((jobIds) => new Set(jobIds).size === jobIds.length, 'Job IDs must be unique.')
   })
   .strict()
@@ -90,9 +91,9 @@ const getSelectedResumeSchema = z
 
 const searchResumeChunksSchema = z
   .object({
-    query: z.string().trim().min(2).max(200),
+    query: z.string().trim().min(2).max(2000),
     resume_id: objectIdSchema.optional(),
-    limit: z.number().int().min(1).max(6).optional()
+    limit: z.number().int().min(1).max(20).optional()
   })
   .strict()
 

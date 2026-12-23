@@ -384,21 +384,13 @@ export default function AdminAuditLogs() {
           </button>
 
           {/* Reset Filters */}
-          {hasActiveFilters ? (
+          {hasActiveFilters && (
             <button
               type="button"
               onClick={handleResetFilters}
               className="h-9 rounded-lg border border-rose-200 bg-rose-50/50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition whitespace-nowrap"
             >
               Đặt lại
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled
-              className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-400 cursor-not-allowed whitespace-nowrap"
-            >
-              Mặc định
             </button>
           )}
         </div>
@@ -430,8 +422,7 @@ export default function AdminAuditLogs() {
       {/* Audit Logs Table */}
       <section className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
-          <AdminTable tableId="audit-logs" records={scrollList.rows} selectionScopeRows={listSize === 'all' ? logs : undefined} disabled={loading} scopeKey={pagination.page}
-            onView={(row) => { setSelectedLog(row); setDetailModalOpen(true) }}
+          <AdminTable tableId="audit-logs" allowSelection={false} records={scrollList.rows} selectionScopeRows={listSize === 'all' ? logs : undefined} disabled={loading} scopeKey={pagination.page}
             exportRows={(rows) => rows.map((row) => ({ id: row._id, action: row.action, target_type: row.target_type, target_id: row.target_id, success: row.success, status_code: row.status_code, created_at: row.created_at }))}
             className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-50/70 text-slate-500 font-semibold uppercase tracking-wider text-[11px]">

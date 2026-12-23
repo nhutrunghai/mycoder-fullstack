@@ -65,21 +65,21 @@ describe('compare_jobs tool', () => {
     jest.clearAllMocks()
   })
 
-  it('accepts 2 to 4 valid ObjectIds and rejects invalid counts or fields', () => {
+  it('accepts comparisons within a page and rejects invalid counts or fields', () => {
     expect(parseAgentToolArguments('compare_jobs', { job_ids: [firstJobId, secondJobId] })).toEqual({
       job_ids: [firstJobId, secondJobId]
     })
     expect(
       parseAgentToolArguments('compare_jobs', {
-        job_ids: [firstJobId, secondJobId, missingJobId, firstCompanyId]
+        job_ids: [firstJobId, secondJobId, missingJobId, firstCompanyId, secondCompanyId]
       })
     ).toEqual({
-      job_ids: [firstJobId, secondJobId, missingJobId, firstCompanyId]
+      job_ids: [firstJobId, secondJobId, missingJobId, firstCompanyId, secondCompanyId]
     })
 
     for (const job_ids of [
       [firstJobId],
-      [firstJobId, secondJobId, missingJobId, firstCompanyId, secondCompanyId],
+      Array.from({ length: 21 }, (_, i) => i.toString(16).padStart(24, '0')),
       [firstJobId, 'not-an-object-id'],
       [firstJobId, firstJobId]
     ]) {

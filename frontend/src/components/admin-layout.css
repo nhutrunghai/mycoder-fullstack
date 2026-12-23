@@ -74,3 +74,20 @@
 @media (max-width: 600px) {
   .admin-header-actions .candidate-dashboard-search-wrap { flex-basis: 100%; order: 1; }
 }
+.rag-config-form [aria-invalid="true"],
+.rag-config-form [aria-invalid="true"]:focus {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 2px rgb(220 38 38 / 15%);
+}
+
+.rag-config-form select {
+  align-items: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-block: 0;
+}
+@supports (appearance: base-select) {
+  .rag-config-form select { background-image: none; }
+  .rag-config-form select option { white-space: normal; }
+}

@@ -8,7 +8,11 @@ import agentAnswerSynthesizerService, {
 } from '~/services/chat/agent/agent-answer-synthesizer.service.js'
 import agentAuditService, { AgentAuditService } from '~/services/chat/agent/agent-audit.service.js'
 import agentClarificationService, { AgentClarificationService } from '~/services/chat/agent/agent-clarification.service.js'
-import agentPlannerService, { AgentPlannerService } from '~/services/chat/agent/agent-planner.service.js'
+import agentPlannerService, {
+  AgentPlannerService,
+  SESSION_TURN_LIMIT,
+  SESSION_TURN_CHAR_LIMIT
+} from '~/services/chat/agent/agent-planner.service.js'
 import agentToolExecutorService, {
   AgentToolExecutorResult,
   AgentToolExecutorService
@@ -64,6 +68,9 @@ function toChatSources(sources: AgentAnswerSource[]): ChatSource[] {
   const normalized = new Map<string, ChatSource>()
 
   for (const source of sources) {
+    if (source.type === 'policy') {
+      normalized.set(source.source_id, { type: 'policy', policy_document_id: source.id, title: source.title || 'Chính sách MYCODER' })
+    }
     if (source.type === 'job') {
       normalized.set(source.source_id, {
         type: 'job',
@@ -88,16 +95,29 @@ function toChatSources(sources: AgentAnswerSource[]): ChatSource[] {
 
 function buildSessionHint(session: ChatSessionDocument) {
   return session.turns
-    .slice(-6)
-    .map((turn) => `${turn.role}: ${turn.content.replace(/\s+/g, ' ').trim().slice(0, 160)}`)
+    .slice(-SESSION_TURN_LIMIT)
+    .filter((turn) => turn.role === 'user')
+    .map((turn) => `${turn.role}: ${turn.content.replace(/\s+/g, ' ').trim().slice(0, SESSION_TURN_CHAR_LIMIT)}`)
     .join('\n')
-    .slice(0, 500)
 }
 
 function getActiveSearchContext(session: ChatSessionDocument) {
   const activeContext = searchContextService.list(session.search_contexts, 'active')[0]
-  if (!activeContext || activeContext.job_ids.length === 0) {
+  if (!activeContext) {
     return undefined
+  }
+  const titles = new Map<string, string>()
+  let lastPositions: number[] = []
+  for (const turn of session.turns.slice(-SESSION_TURN_LIMIT)) {
+    const positions: number[] = []
+    for (const source of turn.sources || []) {
+      if (source.type !== 'job') continue
+      const index = activeContext.job_ids.indexOf(source.job_id)
+      if (index < 0) continue
+      titles.set(source.job_id, source.title.slice(0, 160))
+      positions.push(index + 1)
+    }
+    if (positions.length) lastPositions = positions
   }
 
   return {
@@ -106,6 +126,8 @@ function getActiveSearchContext(session: ChatSessionDocument) {
     query: activeContext.query,
     filters: activeContext.filters,
     job_ids: activeContext.job_ids,
+    titles: activeContext.job_ids.map(id => titles.get(id) || ''),
+    last_positions: lastPositions,
     page: activeContext.page || 1,
     limit: activeContext.limit || 10,
     total: activeContext.total ?? activeContext.job_ids.length,
@@ -122,38 +144,44 @@ function notExecutable(plan: AgentPlan): AgentToolExecutorResult {
 }
 
 function toSearchContexts(plan: AgentPlan, execution: AgentToolExecutorResult, session: ChatSessionDocument): SearchContext[] | undefined {
-  const searchStep = plan.steps.find((step) => step.tool === 'search_jobs')
+  const searchStep = plan.steps.find((step) => step.tool === 'search_jobs' || step.tool === 'match_resume_to_jobs')
   const completedStep = execution.steps.find(
-    (step) => step.status === 'completed' && step.tool === 'search_jobs' && step.data && typeof step.data === 'object'
+    (step) => step.status === 'completed' && step.tool === searchStep?.tool && step.data && typeof step.data === 'object'
   )
 
   if (!searchStep || !completedStep) {
     return undefined
   }
 
-  const parsed = parseAgentToolArguments('search_jobs', searchStep.arguments)
+  const isResumeMatch = searchStep.tool === 'match_resume_to_jobs'
+  const parsed = isResumeMatch
+    ? parseAgentToolArguments('match_resume_to_jobs', searchStep.arguments)
+    : parseAgentToolArguments('search_jobs', searchStep.arguments)
   const data = completedStep.data as {
     items?: Array<{ job_id?: unknown }>
+    jobs?: Array<{ job_id?: unknown }>
     page?: number
     limit?: number
     total?: number
     total_pages?: number
   }
-  const jobIds = (data.items || [])
+  const jobIds = (isResumeMatch ? data.jobs || [] : data.items || [])
     .map((item) => (typeof item.job_id === 'string' ? item.job_id : ''))
     .filter(Boolean)
 
-  const query = (parsed.query || plan.goal).slice(0, 200)
-  const { query: _query, page: _page, limit: _limit, ...filters } = parsed
+  const query = parsed.query || (isResumeMatch ? 'CV' : '')
+  const filters = Object.fromEntries(
+    Object.entries(parsed).filter(([key]) => !['query', 'page', 'limit', 'resume_id'].includes(key))
+  )
   return searchContextService.create(session.search_contexts, {
-    label: `T\u00ecm vi\u1ec7c: ${query}`.slice(0, 80),
+    label: `${isResumeMatch ? 'Việc phù hợp CV' : 'Tìm việc'}: ${query || plan.goal}`.slice(0, 80),
     query,
     filters,
-    job_ids: jobIds,
-    page: data.page,
-    limit: data.limit,
-    total: data.total,
-    total_pages: data.total_pages
+    job_ids: jobIds.slice(0, 20),
+    page: data.page || 1,
+    limit: data.limit || Math.max(jobIds.length, 1),
+    total: data.total ?? jobIds.length,
+    total_pages: data.total_pages ?? (jobIds.length ? 1 : 0)
   }).contexts
 }
 
@@ -175,22 +203,45 @@ export class AgentChatOrchestratorService {
   async respond(input: AgentChatInput): Promise<AgentChatResult> {
     const startedAt = Date.now()
     const correlationId = randomUUID()
+    const pending = input.session.pending_agent_request
+    const sessionHint = buildSessionHint(input.session)
+    const active = getActiveSearchContext(input.session)
     const plan = await this.planner.createPlan(
       input.message,
       {
-        session_hint: buildSessionHint(input.session),
+        session_hint: sessionHint,
         selected_resume_id: input.resume_id,
-        active_search_context: getActiveSearchContext(input.session),
-        pending_agent_request: input.session.pending_agent_request || undefined
+        active_search_context: active,
+        pending_agent_request: pending
+          ? {
+              tool: pending.tool,
+              arguments: pending.arguments,
+              missing_fields: pending.missing_fields,
+              goal: pending.goal
+            }
+          : undefined
       },
       input.config
     )
+    const generalDisabled = input.config.allow_general_qa === false && plan.status === 'ready' &&
+      (plan.intent === 'general' || plan.answer_mode === 'model_knowledge')
     const clarification = this.clarification.resolve(plan)
     const execution =
-      clarification.status === 'ready'
-        ? await this.executor.executePlan(plan, { user_id: input.user_id })
+      !generalDisabled && clarification.status === 'ready'
+        ? await this.executor.executePlan(plan, {
+            user_id: input.user_id,
+            defaultSearchLimit: input.config.job_search_top_k,
+            jobExplanationLimit: input.config.job_explanation_top_k,
+            cvReviewLimit: input.config.cv_review_top_k
+          })
         : notExecutable(plan)
-    const result = await this.synthesizer.synthesize(input.message, plan, execution, input.config, buildSessionHint(input.session))
+    const result = generalDisabled
+      ? { answer: 'Hỏi đáp kiến thức chung hiện đang tắt.', sources: [] }
+      : await this.synthesizer.synthesize(
+          input.message, plan, execution, input.config,
+          plan.answer_mode === 'model_knowledge' ? sessionHint : sessionHint.split('\n').filter(line => line.startsWith('user:')).join('\n'),
+          active?.job_ids
+        )
     const searchContexts = toSearchContexts(plan, execution, input.session)
     const pendingAgentRequest =
       plan.status === 'needs_clarification' && plan.pending_request

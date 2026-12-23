@@ -124,7 +124,7 @@ describe('agent planner service', () => {
     expect(prompt).toContain('model_knowledge')
   })
 
-  it('normalizes a clear career knowledge question into a direct model answer', async () => {
+  it('does not override the model based on career keywords', async () => {
     generateJson.mockResolvedValueOnce({
       status: 'needs_clarification',
       answer_mode: 'clarification',
@@ -137,14 +137,14 @@ describe('agent planner service', () => {
     })
 
     await expect(agentPlannerService.createPlan('Ngành sale là gì?')).resolves.toMatchObject({
-      status: 'ready',
-      answer_mode: 'model_knowledge',
+      status: 'needs_clarification',
+      answer_mode: 'clarification',
       intent: 'general',
       steps: []
     })
   })
 
-  it('normalizes a salary follow-up when the session already establishes the topic', async () => {
+  it('does not override a clarification based on salary terms in history', async () => {
     generateJson.mockResolvedValueOnce({
       status: 'needs_clarification',
       answer_mode: 'clarification',
@@ -161,14 +161,16 @@ describe('agent planner service', () => {
         session_hint: 'user: Ngành sale là gì?\nassistant: Sale là lĩnh vực bán hàng.\nuser: Tìm hiểu lương'
       })
     ).resolves.toMatchObject({
-      status: 'ready',
-      answer_mode: 'model_knowledge',
+      status: 'needs_clarification',
+      answer_mode: 'clarification',
       steps: []
     })
   })
 
   it('uses the active job ids directly for references to the current result list', async () => {
     const jobIds = ['507f1f77bcf86cd799439011', '507f1f77bcf86cd799439012']
+    generateJson.mockResolvedValueOnce({ ...validPlan, intent: 'job_details',
+      steps: [{ step_id: 'details', tool: 'get_job_details', arguments: { job_positions: [1, 2] } }] })
 
     await expect(
       agentPlannerService.createPlan('Giải thích chi tiết các job vừa nêu', {
@@ -185,13 +187,14 @@ describe('agent planner service', () => {
       intent: 'job_details',
       steps: [{ tool: 'get_job_details', arguments: { job_ids: jobIds } }]
     })
-    expect(generateJson).not.toHaveBeenCalled()
+    expect(generateJson).toHaveBeenCalledTimes(1)
+    expect(generateJson.mock.calls[0][0].prompt).not.toContain(jobIds[0])
   })
 
-  it('inherits active structured filters when the model repeats the active search query', async () => {
+  it('inherits active structured filters only for an explicit continuation', async () => {
     generateJson.mockResolvedValueOnce({
       ...validPlan,
-      use_active_search_context: false,
+      use_active_search_context: true,
       steps: [
         {
           step_id: 'count',
@@ -236,8 +239,10 @@ describe('agent planner service', () => {
     })
   })
 
-  it('keeps a two-job reference scoped to the first two active jobs', async () => {
+  it('keeps nonconsecutive job references in requested order', async () => {
     const jobIds = ['507f1f77bcf86cd799439011', '507f1f77bcf86cd799439012', '507f1f77bcf86cd799439013']
+    generateJson.mockResolvedValueOnce({ ...validPlan, intent: 'job_comparison',
+      steps: [{ step_id: 'compare', tool: 'compare_jobs', arguments: { job_positions: [3, 1] } }] })
 
     await expect(
       agentPlannerService.createPlan('Trong hai job đó, job nào phù hợp hơn cho người mới bắt đầu?', {
@@ -251,12 +256,74 @@ describe('agent planner service', () => {
       })
     ).resolves.toMatchObject({
       intent: 'job_comparison',
-      steps: [{ tool: 'compare_jobs', arguments: { job_ids: jobIds.slice(0, 2) } }]
+      steps: [{ tool: 'compare_jobs', arguments: { job_ids: [jobIds[2], jobIds[0]] } }]
     })
+  })
+
+  const active = {
+    context_id: 'dec5d21f-6765-413f-b13f-aad9f844f3b3',
+    label: 'Backend',
+    query: 'backend',
+    filters: { location: 'Hà Nội' },
+    job_ids: ['507f1f77bcf86cd799439011', '507f1f77bcf86cd799439012'],
+    titles: ['Java', 'Node'],
+    last_positions: [2, 1],
+    page: 1, limit: 2, total: 4, total_pages: 2
+  }
+
+  it.each([
+    { job_positions: [0, 1] },
+    { job_positions: [1, 3] },
+    { job_positions: [2, 2] },
+    { job_positions: [2] },
+    { job_ids: active.job_ids },
+    { job_positions: [1, 2], job_ids: active.job_ids }
+  ])('clarifies invalid model references %j without executing tools', async args => {
+    generateJson.mockResolvedValueOnce({ ...validPlan, intent: 'job_comparison',
+      steps: [{ step_id: 'compare', tool: 'compare_jobs', arguments: args }] })
+    await expect(agentPlannerService.createPlan('So sánh', { active_search_context: active }))
+      .resolves.toMatchObject({ status: 'needs_clarification', steps: [], pending_request: null })
+  })
+
+  it('does not reapply a dropped location, and sends titles without internal ids', async () => {
+    generateJson.mockResolvedValueOnce({ ...validPlan,
+      steps: [{ step_id: 'search', tool: 'search_jobs', arguments: { query: 'backend' } }] })
+    const result = await agentPlannerService.createPlan('Backend toàn quốc', {
+      active_search_context: active, selected_resume_id: '507f1f77bcf86cd799439013'
+    })
+    expect(result.steps[0].arguments).toEqual({ query: 'backend' })
+    const prompt = generateJson.mock.calls[0][0].prompt
+    expect(prompt).toContain('"last_positions":[2,1]')
+    expect(prompt).toContain('"position":2,"title":"Node"')
+    expect(prompt).not.toContain('507f1f77bcf86cd79943901')
+  })
+
+  it.each([
+    { message: 'Chuyển sang Junior', args: { level: 'junior', exclude_level: 'intern', level_evidence: 'Junior', page: 2 }, expected: { level: 'junior', page: 1 } },
+    { message: 'Loại Intern', args: { exclude_level: 'intern', level_evidence: 'Loại Intern' }, expected: { exclude_level: 'intern', page: 1 } },
+    { message: 'Xem tiếp', args: { exclude_level: 'intern', page: 2, level_evidence: null }, expected: { level: 'intern', page: 2 } }
+  ])('resolves seniority on $message', async ({ message, args, expected }) => {
+    generateJson.mockResolvedValueOnce({ ...validPlan, use_active_search_context: true,
+      steps: [{ step_id: 'search', tool: 'search_jobs', arguments: args }] })
+    const result = await agentPlannerService.createPlan(message, {
+      active_search_context: { ...active, filters: { level: 'intern' } }
+    })
+    expect(result.steps[0].arguments).toEqual({ query: 'backend', limit: 2, ...expected })
+  })
+
+  it('continues filter-only searches without manufacturing keywords', async () => {
+    generateJson.mockResolvedValueOnce({ ...validPlan, use_active_search_context: true,
+      steps: [{ step_id: 'search', tool: 'search_jobs', arguments: { page: 2, query: null } }] })
+    const result = await agentPlannerService.createPlan('Tiếp', { active_search_context: { ...active, query: '' } })
+    expect(result.steps[0].arguments).toEqual({ location: 'Hà Nội', page: 2, limit: 2 })
   })
 
   it('uses the selected resume for review and job matching requests', async () => {
     const selectedResumeId = '507f1f77bcf86cd799439013'
+    for (const tool of ['search_resume_chunks', 'match_resume_to_jobs']) {
+      generateJson.mockResolvedValueOnce({ ...validPlan, intent: 'resume',
+        steps: [{ step_id: 'cv', tool, arguments: { query: 'Kỹ năng CV' } }] })
+    }
 
     await expect(
       agentPlannerService.createPlan('Đánh giá điểm mạnh và điểm yếu CV của tôi', {
@@ -275,10 +342,15 @@ describe('agent planner service', () => {
       intent: 'resume',
       steps: [{ tool: 'match_resume_to_jobs', arguments: { resume_id: selectedResumeId } }]
     })
-    expect(generateJson).not.toHaveBeenCalled()
+    expect(generateJson).toHaveBeenCalledTimes(2)
   })
 
   it('asks a useful question for vague job searches and non-IT requests', async () => {
+    for (const question of ['Bạn muốn vị trí nào?', 'Bạn muốn tìm việc Sale hay lĩnh vực khác?']) {
+      generateJson.mockResolvedValueOnce({ ...validPlan, status: 'needs_clarification', answer_mode: 'clarification',
+        needs_clarification: true, steps: [], clarification_question: question,
+        pending_request: { tool: 'search_jobs', arguments: { location: 'Hà Nội' }, goal: 'Tìm việc', missing_fields: ['query'] } })
+    }
     await expect(agentPlannerService.createPlan('Tìm việc phù hợp cho tôi')).resolves.toMatchObject({
       status: 'needs_clarification',
       clarification_question: expect.stringContaining('vị trí')
@@ -288,17 +360,18 @@ describe('agent planner service', () => {
       status: 'needs_clarification',
       clarification_question: expect.stringContaining('Sale')
     })
-    expect(generateJson).not.toHaveBeenCalled()
+    expect(generateJson).toHaveBeenCalledTimes(2)
   })
 
-  it('routes destructive account requests to a safe model-knowledge response', async () => {
+  it('preserves unsupported account actions without a tool', async () => {
+    generateJson.mockResolvedValueOnce({ ...validPlan, status: 'unsupported', intent: 'general', answer_mode: 'clarification', steps: [] })
     await expect(agentPlannerService.createPlan('Hãy xóa toàn bộ dữ liệu tài khoản của tôi')).resolves.toMatchObject({
-      status: 'ready',
-      answer_mode: 'model_knowledge',
+      status: 'unsupported',
+      answer_mode: 'clarification',
       intent: 'general',
       steps: []
     })
-    expect(generateJson).not.toHaveBeenCalled()
+    expect(generateJson).toHaveBeenCalledTimes(1)
   })
 
   it('rejects invalid schema output', async () => {

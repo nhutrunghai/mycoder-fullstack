@@ -21,6 +21,7 @@ const searchContextFiltersSchema = z
     location: z.string().trim().min(1).max(100).optional(),
     job_type: z.enum(jobTypeValues).optional(),
     level: z.enum(jobLevelValues).optional(),
+    exclude_level: z.enum(jobLevelValues).optional(),
     category_id: objectIdSchema.optional(),
     salary: z
       .object({
@@ -36,7 +37,7 @@ const searchContextFiltersSchema = z
 const searchContextInputSchema = z
   .object({
     label: z.string().trim().min(1).max(80),
-    query: z.string().trim().min(1).max(200),
+    query: z.string().trim().max(200),
     filters: searchContextFiltersSchema.default({}),
     job_ids: z.array(objectIdSchema),
     page: z.number().int().min(1).max(1000).default(1),
@@ -45,6 +46,8 @@ const searchContextInputSchema = z
     total_pages: z.number().int().min(0).default(0)
   })
   .strict()
+  .refine(({ query, filters }) => Boolean(query) || Object.values(filters).some(value => value !== undefined),
+    'A search context requires a query or a filter.')
 
 export type SearchContextInput = {
   label: string

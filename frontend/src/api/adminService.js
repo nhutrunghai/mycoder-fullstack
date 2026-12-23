@@ -53,7 +53,9 @@ async function adminRequest(method, path, { params, data, redirectOnUnauthorized
       }
     }
 
-    throw new Error(extractErrorMessage(payload, `HTTP ${response.status}: ${response.statusText}`))
+    const error = new Error(extractErrorMessage(payload, `HTTP ${response.status}: ${response.statusText}`))
+    if (response.status === 422 && Array.isArray(payload?.error)) error.fieldIssues = payload.error
+    throw error
   }
 
   return payload?.data ?? payload
@@ -371,4 +373,23 @@ export async function testAdminRagChatConnection(body = {}) {
 
 export async function getAdminAuditLogs(params = {}) {
   return adminRequest('GET', '/admin/audit-logs', { params: normalizeDateRangeParams(params) })
+}
+
+export const listPolicies = (page) => adminRequest('GET', '/admin/policy-documents', { params: { page, limit: 10 } })
+export const retryPolicy = id => adminRequest('POST', `/admin/policy-documents/${id}/retry`)
+export const deletePolicy = id => adminRequest('DELETE', `/admin/policy-documents/${id}`)
+export const setPolicyStatus = (id, status) => adminRequest('PATCH', `/admin/policy-documents/${id}`, { data: { status } })
+export async function uploadPolicyPdf(file, id) {
+  const path = `/admin/policy-documents${id ? `/${id}` : ''}/pdf`
+  const response = await fetch(buildApiUrl(path, { name: file.name }), {
+    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/pdf' }, body: file
+  })
+  if (response.status === 401) redirectToAdminLogin()
+  const payload = await readPayload(response)
+  if (!response.ok) {
+    const error = new Error(extractErrorMessage(payload, 'Không thể đọc tệp PDF.'))
+    error.staged = payload?.errorCode === 'POLICY_STAGED'
+    throw error
+  }
+  return payload.data
 }

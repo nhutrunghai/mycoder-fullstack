@@ -5,6 +5,20 @@ import { AdminAuditAction, AdminAuditTargetType } from '~/constants/enums.js'
 import adminAuditLogService from '~/services/admin/audit-log.service.js'
 import adminPolicyDocumentService from '~/services/admin/policy-document.service.js'
 
+export const publishAdminPdfController = async (req: Request, res: Response) => {
+  const id = req.params.documentId ? new ObjectId(String(req.params.documentId)) : undefined
+  const retry = id && req.path.endsWith('/retry')
+  const document = retry
+    ? await adminPolicyDocumentService.retryPdf(id)
+    : await adminPolicyDocumentService.uploadPdf(req.body, String(req.query.name || 'policy.pdf'), id)
+  await adminAuditLogService.create({
+    req, action: id ? AdminAuditAction.POLICY_DOCUMENT_UPDATE : AdminAuditAction.POLICY_DOCUMENT_CREATE,
+    targetType: AdminAuditTargetType.POLICY_DOCUMENT, targetId: document?._id, statusCode: 201,
+    metadata: { title: document?.title, previous_id: id?.toString(), retry: Boolean(retry) }
+  })
+  res.status(201).json({ status: 'success', data: { _id: document?._id, title: document?.title } })
+}
+
 export const getAdminPolicyDocumentsController = async (req: Request, res: Response) => {
   const result = await adminPolicyDocumentService.listDocuments({
     keyword: typeof req.query.keyword === 'string' ? req.query.keyword : undefined,

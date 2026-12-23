@@ -1,5 +1,6 @@
 import ElasticsearchConfig from '~/configs/elasticsearch.config'
 import env from '~/configs/env.config'
+import settings from '~/services/admin/system-setting.service'
 import { ResumeStatus } from '~/constants/enums'
 import { OPENAI_EMBEDDING_MODEL_NAME, generateOpenAiEmbedding } from '~/services/chat/ai/embedding.service'
 
@@ -125,7 +126,7 @@ class ResumeIndexService {
     const operations = []
 
     for (const chunk of chunks) {
-      const embedding = await generateOpenAiEmbedding(chunk.text)
+      const embedding = await generateOpenAiEmbedding(chunk.text, undefined, await settings.getOpenAiApiKey())
       const now = new Date().toISOString()
 
       operations.push(

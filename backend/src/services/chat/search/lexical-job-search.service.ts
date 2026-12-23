@@ -70,6 +70,9 @@ class LexicalJobSearchService {
     if (params.level) {
       filters.push({ term: { level: params.level } })
     }
+    if (params.exclude_level) {
+      filters.push({ bool: { must_not: [{ term: { level: params.exclude_level } }] } })
+    }
 
     if (params.category_id) {
       filters.push({ term: { category_ids: params.category_id } })

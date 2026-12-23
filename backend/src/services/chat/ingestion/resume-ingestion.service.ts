@@ -84,16 +84,12 @@ class ResumeIngestionService {
       maxBodyLength: ResumeIngestionService.MAX_RESUME_BYTES
     })
 
-    const contentType = String(response.headers['content-type'] || '').toLowerCase()
-    if (contentType && !contentType.includes('pdf') && !url.toLowerCase().includes('.pdf')) {
-      throw new Error(ResumeIngestionService.UNSUPPORTED_FORMAT_MESSAGE)
-    }
-
     const buffer = Buffer.from(response.data)
     if (buffer.byteLength > ResumeIngestionService.MAX_RESUME_BYTES) {
       throw new Error('Resume PDF exceeds maximum ingestion size')
     }
-    if (!buffer.subarray(0, 4).equals(Buffer.from('%PDF'))) {
+    // Some PDF exporters prepend whitespace or a BOM. Keep the original offsets for PDFParse.
+    if (!/^(?:\xEF\xBB\xBF)?[\x09\x0A\x0D\x20]*%PDF-/.test(buffer.subarray(0, 1024).toString('latin1'))) {
       throw new Error(ResumeIngestionService.UNSUPPORTED_FORMAT_MESSAGE)
     }
 

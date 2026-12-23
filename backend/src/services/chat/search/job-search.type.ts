@@ -7,6 +7,7 @@ export type SearchPublicJobsParams = {
   location?: string
   job_type?: JobType
   level?: JobLevel
+  exclude_level?: JobLevel
   category_id?: string
   salary?: {
     operator: 'contains_point' | 'min_gte' | 'max_lte'
@@ -70,6 +71,5 @@ export type SearchScorePreview = {
 
 export const SEARCH_CANDIDATE_LIMIT = 100
 export const SEARCH_SCORE_THRESHOLD = 0.8
-export const SEARCH_LEXICAL_MIN_THRESHOLD = 0
-export const SEARCH_SEMANTIC_RESCUE_THRESHOLD = 0.92
-export const SEARCH_SEMANTIC_RESCUE_LIMIT = 5
+export const LEXICAL_WEIGHT = 0.2
+export const SEMANTIC_WEIGHT = 0.8

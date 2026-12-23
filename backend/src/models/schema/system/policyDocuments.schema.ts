@@ -14,6 +14,8 @@ export type PolicyDocumentType = {
 }
 
 export default class PolicyDocument {
+  pdf?: { key: string; name: string; bytes: number; pages: number; chunks: number; replaces?: ObjectId }
+  indexing?: 'processing' | 'failed' | 'ready'
   _id?: ObjectId
   title: string
   content: string

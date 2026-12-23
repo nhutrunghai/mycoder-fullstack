@@ -10,6 +10,18 @@ import {
   updateAdminRagChatConfig,
 } from '../../api/adminService.js'
 
+const names = {
+  provider: 'Nhà cung cấp', chat_model: 'Mô hình hội thoại', intent_model: 'Mô hình nhận diện ý định',
+  cv_visual_review_model: 'Mô hình đọc ảnh CV', job_search_top_k: 'Job Search Top-K',
+  job_explanation_top_k: 'Job Explanation Top-K', cv_review_top_k: 'CV Review Top-K',
+  answer_context_limit: 'Context Limit', maintenance_message: 'Thông điệp bảo trì',
+}
+function constraintMessage(input) {
+  if (input.type === 'number' && !input.validity.valid)
+    return `${names[input.name]}: nhập số nguyên từ 1 đến ${input.max}.`
+  if (input.required && !input.value.trim()) return `${names[input.name]}: không được để trống.`
+  return ''
+}
 const ragLimitHelp = {
   job_search_top_k: 'Số lượng tin tuyển dụng truy xuất khi ứng viên hỏi tìm việc hoặc gợi ý việc làm.',
   job_explanation_top_k: 'Số ngữ cảnh dùng khi AI giải thích, so sánh chi tiết các công việc tìm được.',
@@ -28,33 +40,24 @@ const defaultModelsByProvider = {
   },
 }
 
+const visionModelOptions = [
+  { value: 'gpt-6.3-astra', label: 'GPT-6.3 Astra' },
+  { value: 'gpt-6-luna', label: 'GPT-6 Luna' },
+  { value: 'gpt-5.5', label: 'GPT-5.5' },
+  { value: 'gpt-5.4-mini', label: 'GPT-5.4 mini' },
+  { value: 'gpt-4o-mini', label: 'GPT-4o mini' },
+  { value: 'gpt-4o', label: 'GPT-4o' },
+]
+
 const textModelOptions = {
-  openai: [
-    { value: 'gpt-4o-mini', label: 'GPT-4o mini (Nhanh, tối ưu chi phí & latency - Khuyên dùng)' },
-    { value: 'gpt-4o', label: 'GPT-4o (Thông minh & Đa phương thức toàn diện)' },
-    { value: 'chatgpt-4o-latest', label: 'ChatGPT-4o Latest (Bản ChatGPT-4o mới nhất liên tục)' },
-    { value: 'gpt-4.5-preview', label: 'GPT-4.5 Preview (Frontier Model - Kiến thức sâu rộng nhất)' },
-    { value: 'o3-mini', label: 'o3-mini (Suy luận thế hệ mới 2025 - Logic, Coding & Tốc độ cao)' },
-    { value: 'o1', label: 'o1 (Mô hình suy luận sâu - Toán học & Phân tích chuyên sâu)' },
-    { value: 'o1-mini', label: 'o1-mini (Suy luận nhanh chuyên sâu lập trình)' },
-    { value: 'gpt-4-turbo', label: 'GPT-4 Turbo (Bản Turbo truyền thống - 128k context)' },
-    { value: 'gpt-3.5-turbo', label: 'GPT-3.5 Turbo (Mô hình kế thừa - Tốc độ cao)' },
-  ],
+  openai: visionModelOptions,
   gemini: [
-    { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash (Thế hệ mới nhất - Tốc độ cực cao)' },
-    { value: 'gemini-2.0-flash-lite', label: 'Gemini 2.0 Flash-Lite (Siêu nhẹ & Tiết kiệm)' },
-    { value: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash (Ổn định & Nhanh)' },
-    { value: 'gemini-1.5-pro', label: 'Gemini 1.5 Pro (Phân tích chuyên sâu - Ngữ cảnh 2M token)' },
+    { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
+    { value: 'gemini-2.0-flash-lite', label: 'Gemini 2.0 Flash-Lite' },
+    { value: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash' },
+    { value: 'gemini-1.5-pro', label: 'Gemini 1.5 Pro' },
   ],
 }
-
-const visionModelOptions = [
-  { value: 'gpt-4o', label: 'GPT-4o (Độ nét & trích xuất bố cục CV tốt nhất - Khuyên dùng)' },
-  { value: 'gpt-4o-mini', label: 'GPT-4o mini (Nhanh & Tối ưu chi phí quét tài liệu)' },
-  { value: 'chatgpt-4o-latest', label: 'ChatGPT-4o Latest (Phiên bản ChatGPT thị giác mới nhất)' },
-  { value: 'gpt-4.5-preview', label: 'GPT-4.5 Preview (Kiến thức mở rộng & Thị giác)' },
-  { value: 'gpt-4-turbo', label: 'GPT-4 Turbo with Vision' },
-]
 
 const secretProviderOptions = [
   { value: 'openai', label: 'OpenAI', field: 'openai_api_key', preview: 'openai_api_key_preview' },
@@ -73,8 +76,6 @@ function PropertyRow({ label, value, mono = false }) {
 }
 
 export default function AdminRagChatConfig() {
-  const [config, setConfig] = useState(null)
-  const [secrets, setSecrets] = useState(null)
   const [health, setHealth] = useState(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -83,6 +84,14 @@ export default function AdminRagChatConfig() {
   const [testResult, setTestResult] = useState(null)
   const [testModalOpen, setTestModalOpen] = useState(false)
   const [toast, setToast] = useState(null)
+  const [errors, setErrors] = useState({})
+  const fieldProps = (name) => ({
+    name, 'aria-invalid': !!errors[name],
+    'aria-describedby': errors[name] ? `rag-error-${name}` : undefined,
+  })
+  const fieldError = (name) => errors[name] && (
+    <p id={`rag-error-${name}`} className="mt-1 text-xs text-red-700">{errors[name]}</p>
+  )
   const [customChat, setCustomChat] = useState(false)
   const [customIntent, setCustomIntent] = useState(false)
   const [customVision, setCustomVision] = useState(false)
@@ -132,6 +141,8 @@ export default function AdminRagChatConfig() {
   }, [])
 
   const handleProviderChange = (newProvider) => {
+    setCustomChat(false)
+    setCustomIntent(false)
     const defaults = defaultModelsByProvider[newProvider] || defaultModelsByProvider.openai
     setConfigForm((prev) => ({
       ...prev,
@@ -143,8 +154,6 @@ export default function AdminRagChatConfig() {
 
   const loadConfig = useCallback(async () => {
     const data = await getAdminRagChatConfig()
-    setConfig(data?.config || null)
-    setSecrets(data?.secrets || null)
     syncForm(data?.config || {})
   }, [syncForm])
 
@@ -168,14 +177,39 @@ export default function AdminRagChatConfig() {
 
   const handleSaveConfig = async (e) => {
     e.preventDefault()
+    const form = e.currentTarget
+    const showErrors = (issues) => {
+      setErrors(issues)
+      const first = [...form.elements].find((input) => issues[input.name])
+      if (!first) return false
+      setToast({ type: 'error', message: issues[first.name] })
+      requestAnimationFrame(() => {
+        first.focus({ preventScroll: true })
+        first.scrollIntoView({ block: 'center', behavior: 'instant' })
+      })
+      return true
+    }
+    const issues = {}
+    for (const input of form.elements) {
+      if (!names[input.name]) continue
+      const message = constraintMessage(input)
+      if (message) issues[input.name] = message
+    }
+    if (showErrors(issues)) return
     setSaving(true)
     try {
-      const res = await updateAdminRagChatConfig(configForm)
+      const res = await updateAdminRagChatConfig({
+        ...configForm, maintenance_message: configForm.maintenance_message.trim() || null,
+      })
       const nextConfig = res?.config || res
-      setConfig(nextConfig)
       syncForm(nextConfig)
       setToast({ type: 'success', message: 'Đã lưu cấu hình trợ lý AI RAG thành công.' })
     } catch (error) {
+      const serverErrors = {}
+      for (const issue of error.fieldIssues || []) {
+        if (names[issue.path]) serverErrors[issue.path] = `${names[issue.path]}: ${issue.message}`
+      }
+      if (showErrors(serverErrors)) return
       setToast({ type: 'error', message: error.message || 'Không thể cập nhật cấu hình RAG.' })
     } finally {
       setSaving(false)
@@ -208,7 +242,11 @@ export default function AdminRagChatConfig() {
   const handleTestConnection = async (targetProvider = configForm.provider) => {
     setTesting(true)
     try {
-      const res = await testAdminRagChatConnection({ provider: targetProvider })
+      const model = targetProvider === configForm.provider
+        ? configForm.chat_model.trim()
+        : defaultModelsByProvider[targetProvider].chat_model
+      if (!model) throw new Error('Vui lòng nhập mã mô hình hội thoại.')
+      const res = await testAdminRagChatConnection({ provider: targetProvider, model })
       const resultData = res?.data || res
       setTestResult(resultData)
       setTestModalOpen(true)
@@ -244,7 +282,7 @@ export default function AdminRagChatConfig() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            disabled={testing}
+            disabled={loading || testing}
             onClick={() => handleTestConnection(configForm.provider)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition shadow-2xs disabled:opacity-50"
           >
@@ -299,7 +337,13 @@ export default function AdminRagChatConfig() {
       </section>
 
       {/* Form Settings */}
-      <form onSubmit={handleSaveConfig} className="space-y-5">
+      <form noValidate onSubmit={handleSaveConfig} className="rag-config-form space-y-5"
+        onChange={(event) => {
+          const input = event.target
+          if (!errors[input.name]) return
+          const message = constraintMessage(input)
+          setErrors((previous) => ({ ...previous, [input.name]: message }))
+        }}>
         {/* Model Selection Card */}
         <section className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-4">
           <div className="border-b border-slate-100 pb-3">
@@ -307,24 +351,27 @@ export default function AdminRagChatConfig() {
             <p className="text-xs text-slate-500 mt-0.5">Chọn engine xử lý ngôn ngữ tự nhiên và phân tích thị giác CV.</p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 text-xs">
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="font-medium text-slate-700">Nhà cung cấp (LLM)</label>
+                <label className="font-medium text-slate-700" htmlFor="rag-provider">Nhà cung cấp</label>
               </div>
               <select
+                id="rag-provider"
+                {...fieldProps('provider')}
+                className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700"
                 value={configForm.provider}
                 onChange={(e) => handleProviderChange(e.target.value)}
-                className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700 focus:border-indigo-600 focus:outline-none transition font-semibold"
               >
                 <option value="openai">OpenAI (ChatGPT)</option>
                 <option value="gemini">Google Gemini</option>
               </select>
+              {fieldError('provider')}
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="font-medium text-slate-700">Mô hình hội thoại (Chat)</label>
+                <label className="font-medium text-slate-700" htmlFor="rag-chat">Hội thoại</label>
                 <button
                   type="button"
                   onClick={() => setCustomChat((p) => !p)}
@@ -336,13 +383,17 @@ export default function AdminRagChatConfig() {
               {customChat ? (
                 <input
                   type="text"
+                  id="rag-chat" maxLength={100} required
+                  {...fieldProps('chat_model')}
                   value={configForm.chat_model}
                   onChange={(e) => setConfigForm({ ...configForm, chat_model: e.target.value })}
-                  placeholder="Nhập mã model (VD: gpt-5, gpt-4.5...)"
+                  placeholder="Nhập mã mô hình"
                   className="h-9 w-full rounded-lg border border-indigo-300 bg-indigo-50/20 px-3 text-xs font-mono text-slate-800 focus:border-indigo-600 focus:bg-white focus:outline-none transition"
                 />
               ) : (
                 <select
+                  id="rag-chat" title={configForm.chat_model}
+                  {...fieldProps('chat_model')}
                   value={configForm.chat_model}
                   onChange={(e) => {
                     if (e.target.value === '__custom__') {
@@ -360,17 +411,18 @@ export default function AdminRagChatConfig() {
                   ))}
                   {!currentTextModels.some((m) => m.value === configForm.chat_model) && configForm.chat_model && (
                     <option value={configForm.chat_model}>
-                      {configForm.chat_model} (Mã tùy chỉnh)
+                      {configForm.chat_model}
                     </option>
                   )}
                   <option value="__custom__">+ Tự nhập mã mô hình khác...</option>
                 </select>
               )}
+              {fieldError('chat_model')}
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="font-medium text-slate-700">Nhận diện ý định (Intent)</label>
+                <label className="font-medium text-slate-700" htmlFor="rag-intent">Nhận diện ý định</label>
                 <button
                   type="button"
                   onClick={() => setCustomIntent((p) => !p)}
@@ -382,6 +434,8 @@ export default function AdminRagChatConfig() {
               {customIntent ? (
                 <input
                   type="text"
+                  id="rag-intent" maxLength={100} required
+                  {...fieldProps('intent_model')}
                   value={configForm.intent_model}
                   onChange={(e) => setConfigForm({ ...configForm, intent_model: e.target.value })}
                   placeholder="Nhập mã model (VD: gpt-4o-mini...)"
@@ -389,6 +443,8 @@ export default function AdminRagChatConfig() {
                 />
               ) : (
                 <select
+                  id="rag-intent" title={configForm.intent_model}
+                  {...fieldProps('intent_model')}
                   value={configForm.intent_model}
                   onChange={(e) => {
                     if (e.target.value === '__custom__') {
@@ -406,17 +462,18 @@ export default function AdminRagChatConfig() {
                   ))}
                   {!currentTextModels.some((m) => m.value === configForm.intent_model) && configForm.intent_model && (
                     <option value={configForm.intent_model}>
-                      {configForm.intent_model} (Mã tùy chỉnh)
+                      {configForm.intent_model}
                     </option>
                   )}
                   <option value="__custom__">+ Tự nhập mã mô hình khác...</option>
                 </select>
               )}
+              {fieldError('intent_model')}
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="font-medium text-slate-700">Thị giác CV (Vision)</label>
+                <label className="font-medium text-slate-700" htmlFor="rag-vision">Đọc ảnh CV</label>
                 <button
                   type="button"
                   onClick={() => setCustomVision((p) => !p)}
@@ -428,6 +485,8 @@ export default function AdminRagChatConfig() {
               {customVision ? (
                 <input
                   type="text"
+                  id="rag-vision" maxLength={100} required
+                  {...fieldProps('cv_visual_review_model')}
                   value={configForm.cv_visual_review_model}
                   onChange={(e) => setConfigForm({ ...configForm, cv_visual_review_model: e.target.value })}
                   placeholder="Nhập mã vision model..."
@@ -435,6 +494,8 @@ export default function AdminRagChatConfig() {
                 />
               ) : (
                 <select
+                  id="rag-vision" title={configForm.cv_visual_review_model}
+                  {...fieldProps('cv_visual_review_model')}
                   value={configForm.cv_visual_review_model}
                   onChange={(e) => {
                     if (e.target.value === '__custom__') {
@@ -452,17 +513,18 @@ export default function AdminRagChatConfig() {
                   ))}
                   {!visionModelOptions.some((m) => m.value === configForm.cv_visual_review_model) && configForm.cv_visual_review_model && (
                     <option value={configForm.cv_visual_review_model}>
-                      {configForm.cv_visual_review_model} (Mã tùy chỉnh)
+                      {configForm.cv_visual_review_model}
                     </option>
                   )}
                   <option value="__custom__">+ Tự nhập mã mô hình khác...</option>
                 </select>
               )}
+              {fieldError('cv_visual_review_model')}
             </div>
           </div>
           <div className="rounded-lg bg-slate-50 border border-slate-100 px-3 py-2 text-[11px] text-slate-500 flex items-center gap-2">
             <span className="material-symbols-outlined text-[15px] text-indigo-600">info</span>
-            <span>Mẹo: Bạn có thể chọn các mô hình gợi ý chuẩn hoặc nhấn <strong>✎ Tự nhập mã</strong> để cấu hình bất kỳ phiên bản mô hình nào mới được OpenAI/Google phát hành.</span>
+            <span>Phân tích ảnh CV luôn dùng OpenAI, kể cả khi hội thoại dùng Gemini.</span>
           </div>
         </section>
 
@@ -480,10 +542,12 @@ export default function AdminRagChatConfig() {
               </label>
               <input
                 type="number"
+                required min={1} max={20} {...fieldProps('job_search_top_k')} aria-label={names.job_search_top_k}
                 value={configForm.job_search_top_k}
-                onChange={(e) => setConfigForm({ ...configForm, job_search_top_k: Number(e.target.value) })}
+                onChange={(e) => setConfigForm({ ...configForm, job_search_top_k: e.target.value })}
                 className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-800 font-mono focus:border-indigo-600 focus:outline-none transition"
               />
+              {fieldError('job_search_top_k')}
               <p className="mt-1 text-[11px] text-slate-400">Số job lấy ra khi tìm kiếm</p>
             </div>
 
@@ -493,10 +557,12 @@ export default function AdminRagChatConfig() {
               </label>
               <input
                 type="number"
+                required min={1} max={20} {...fieldProps('job_explanation_top_k')} aria-label={names.job_explanation_top_k}
                 value={configForm.job_explanation_top_k}
-                onChange={(e) => setConfigForm({ ...configForm, job_explanation_top_k: Number(e.target.value) })}
+                onChange={(e) => setConfigForm({ ...configForm, job_explanation_top_k: e.target.value })}
                 className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-800 font-mono focus:border-indigo-600 focus:outline-none transition"
               />
+              {fieldError('job_explanation_top_k')}
               <p className="mt-1 text-[11px] text-slate-400">Số job dùng khi so sánh</p>
             </div>
 
@@ -506,10 +572,12 @@ export default function AdminRagChatConfig() {
               </label>
               <input
                 type="number"
+                required min={1} max={20} {...fieldProps('cv_review_top_k')} aria-label={names.cv_review_top_k}
                 value={configForm.cv_review_top_k}
-                onChange={(e) => setConfigForm({ ...configForm, cv_review_top_k: Number(e.target.value) })}
+                onChange={(e) => setConfigForm({ ...configForm, cv_review_top_k: e.target.value })}
                 className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-800 font-mono focus:border-indigo-600 focus:outline-none transition"
               />
+              {fieldError('cv_review_top_k')}
               <p className="mt-1 text-[11px] text-slate-400">Số đoạn CV đối soát</p>
             </div>
 
@@ -519,10 +587,12 @@ export default function AdminRagChatConfig() {
               </label>
               <input
                 type="number"
+                required min={1} max={10} {...fieldProps('answer_context_limit')} aria-label={names.answer_context_limit}
                 value={configForm.answer_context_limit}
-                onChange={(e) => setConfigForm({ ...configForm, answer_context_limit: Number(e.target.value) })}
+                onChange={(e) => setConfigForm({ ...configForm, answer_context_limit: e.target.value })}
                 className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-800 font-mono focus:border-indigo-600 focus:outline-none transition"
               />
+              {fieldError('answer_context_limit')}
               <p className="mt-1 text-[11px] text-slate-400">Giới hạn prompt context</p>
             </div>
           </div>
@@ -593,6 +663,7 @@ export default function AdminRagChatConfig() {
               </span>
             </div>
             <textarea
+              {...fieldProps('maintenance_message')} aria-label={names.maintenance_message}
               rows={2}
               maxLength={500}
               value={configForm.maintenance_message || ''}
@@ -600,6 +671,7 @@ export default function AdminRagChatConfig() {
               placeholder="Ví dụ: Trợ lý AI đang tạm dừng để nâng cấp hệ thống định kỳ. Quý khách vui lòng thử lại sau ít phút..."
               className="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-800 placeholder-slate-400 focus:border-indigo-600 focus:outline-none transition leading-relaxed resize-none"
             />
+            {fieldError('maintenance_message')}
             <p className="mt-1 text-[11px] text-slate-400">
               Câu thông báo này sẽ được gửi cho người dùng khi nhắn tin trong lúc Trợ lý AI đang tắt. Nếu để trống, hệ thống sẽ sử dụng câu mặc định: <span className="text-slate-600 italic">"Chatbot đang tạm bảo trì. Vui lòng thử lại sau."</span>
             </p>
@@ -608,7 +680,7 @@ export default function AdminRagChatConfig() {
           <div className="pt-2 flex justify-end">
             <button
               type="submit"
-              disabled={saving}
+              disabled={loading || saving}
               className="h-9 rounded-lg bg-indigo-600 px-5 text-xs font-semibold text-white hover:bg-indigo-700 transition shadow-sm shadow-indigo-600/20 disabled:opacity-50"
             >
               {saving ? 'Đang lưu cấu hình...' : 'Lưu toàn bộ cấu hình AI'}
@@ -616,79 +688,6 @@ export default function AdminRagChatConfig() {
           </div>
         </section>
       </form>
-
-      {/* System Technical Specifications */}
-      <section className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-4">
-        <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">4. Thông số kỹ thuật & Môi trường chạy</h2>
-            <p className="text-xs text-slate-500 mt-0.5">Chi tiết cấu hình hạ tầng Vector Search, Embedding và nguồn bảo mật khóa API.</p>
-          </div>
-          <button
-            type="button"
-            onClick={loadHealth}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:underline"
-          >
-            <span className="material-symbols-outlined text-[14px]">refresh</span>
-            Làm mới thông số
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1 text-xs">
-          <div className="flex items-center justify-between py-2 border-b border-slate-100">
-            <span className="text-slate-500 font-medium">Chỉ mục tìm việc (Jobs Search Index)</span>
-            <span className="font-mono font-medium text-slate-800">{health?.public_jobs_search_index || 'public_jobs'}</span>
-          </div>
-
-          <div className="flex items-center justify-between py-2 border-b border-slate-100">
-            <span className="text-slate-500 font-medium">Chỉ mục Vector CV (Resume Search Index)</span>
-            <span className="font-mono font-medium text-slate-800">{health?.resume_search_index || 'resume_chunks'}</span>
-          </div>
-
-          <div className="flex items-center justify-between py-2 border-b border-slate-100">
-            <span className="text-slate-500 font-medium">Embedding API Endpoint</span>
-            <span className="font-mono font-medium text-slate-800 truncate max-w-[260px]" title={health?.embedding_api_url}>
-              {health?.embedding_api_url || 'Mặc định (HuggingFace)'}
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between py-2 border-b border-slate-100">
-            <span className="text-slate-500 font-medium">Chuẩn mã hóa Secrets</span>
-            <span className="font-mono font-medium text-emerald-700 flex items-center gap-1">
-              <span className="material-symbols-outlined text-[14px]">lock</span>
-              AES-256-GCM
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between py-2 border-b border-slate-100">
-            <span className="text-slate-500 font-medium">Khóa API OpenAI</span>
-            <span className="font-medium">
-              {health?.openai_api_key_configured ? (
-                <span className="inline-flex items-center gap-1 text-emerald-700">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  {health?.openai_api_key_source === 'database' ? 'Lưu trữ DB bảo mật' : 'Biến môi trường (.env)'}
-                </span>
-              ) : (
-                <span className="text-slate-400">Chưa thiết lập</span>
-              )}
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between py-2 border-b border-slate-100">
-            <span className="text-slate-500 font-medium">Khóa API Google Gemini</span>
-            <span className="font-medium">
-              {health?.gemini_api_key_configured ? (
-                <span className="inline-flex items-center gap-1 text-emerald-700">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  {health?.gemini_api_key_source === 'database' ? 'Lưu trữ DB bảo mật' : 'Biến môi trường (.env)'}
-                </span>
-              ) : (
-                <span className="text-slate-400">Chưa thiết lập</span>
-              )}
-            </span>
-          </div>
-        </div>
-      </section>
 
       {/* Real Connection Test Result Modal (Center Modal) */}
       <AdminModal
@@ -815,7 +814,7 @@ export default function AdminRagChatConfig() {
         title="Cập nhật API Key Nhà cung cấp AI"
         subtitle="Cung cấp API Key từ OpenAI Platform hoặc Google AI Studio."
       >
-        <form onSubmit={handleRotateSecret} className="space-y-4 text-xs">
+        <form onSubmit={handleRotateSecret} className="rag-config-form space-y-4 text-xs">
           <div>
             <label className="block font-medium text-slate-700 mb-1">Chọn nhà cung cấp</label>
             <select

@@ -111,7 +111,7 @@ export const getAdminRagChatHealthController = async (req: Request, res: Respons
 
 export const testAdminRagChatConnectionController = async (req: Request, res: Response) => {
   const requestedProvider = req.body?.provider as LlmProvider | undefined
-  const result = await adminSystemSettingService.testRagChatConnection(requestedProvider)
+  const result = await adminSystemSettingService.testRagChatConnection(requestedProvider, req.body?.model)
 
   await adminAuditLogService.create({
     req,

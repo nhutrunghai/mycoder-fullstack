@@ -90,14 +90,14 @@ export const generateGeminiEmbedding = async (
   return output as number[]
 }
 
-export const generateOpenAiEmbedding = async (text: string, model = OPENAI_EMBEDDING_MODEL_NAME): Promise<number[]> => {
+export const generateOpenAiEmbedding = async (text: string, model = OPENAI_EMBEDDING_MODEL_NAME, apiKey = env.OPENAI_API_KEY): Promise<number[]> => {
   const normalizedText = text.trim()
 
   if (!normalizedText) {
     throw new Error('Text to embed must not be empty')
   }
 
-  if (!env.OPENAI_API_KEY) {
+  if (!apiKey) {
     throw new Error('OPENAI_API_KEY is required to call OpenAI Embedding API')
   }
 
@@ -110,7 +110,7 @@ export const generateOpenAiEmbedding = async (text: string, model = OPENAI_EMBED
     {
       timeout: env.OPENAI_API_TIMEOUT_MS,
       headers: {
-        Authorization: `Bearer ${env.OPENAI_API_KEY}`,
+        Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json'
       }
     }

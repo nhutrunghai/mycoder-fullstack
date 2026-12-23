@@ -16,7 +16,7 @@ export type ResumeChatSource = {
   chunk_index: number
 }
 
-export type ChatSource = JobChatSource | ResumeChatSource
+export type ChatSource = JobChatSource | ResumeChatSource | { type: 'policy'; policy_document_id: string; title: string }
 
 export type ChatIntentResult = {
   intent: ChatIntent
@@ -43,6 +43,7 @@ export type SearchContextFilters = {
   location?: string
   job_type?: JobType
   level?: JobLevel
+  exclude_level?: JobLevel
   category_id?: string
   salary?: {
     operator: 'contains_point' | 'min_gte' | 'max_lte'

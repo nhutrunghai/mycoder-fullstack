@@ -4,6 +4,7 @@ import { ResumeStatus } from '~/constants/enums'
 import { RetrievedResumeChunk } from '~/services/chat/types/chat.type'
 import Resume from '~/models/schema/client/resumes.schema'
 import { generateOpenAiEmbedding } from '~/services/chat/ai/embedding.service'
+import settings from '~/services/admin/system-setting.service'
 
 type ResumeChunkDocument = {
   resume_id: string
@@ -23,7 +24,7 @@ class ResumeChatRetrievalService {
   async retrieveForCvReview(message: string, resume: Resume, limit = ResumeChatRetrievalService.RESUME_CHUNK_LIMIT): Promise<RetrievedResumeChunk[]> {
     const resumeId = String(resume._id)
     const candidateId = String(resume.candidate_id)
-    const queryVector = await generateOpenAiEmbedding(message)
+    const queryVector = await generateOpenAiEmbedding(message, undefined, await settings.getOpenAiApiKey())
 
     const response = await ElasticsearchConfig.getInstance().search<ResumeChunkDocument>({
       index: env.RESUME_SEARCH_INDEX,

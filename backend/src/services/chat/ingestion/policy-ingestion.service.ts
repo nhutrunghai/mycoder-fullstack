@@ -7,8 +7,9 @@ export type PolicyIngestionResult = {
 }
 
 class PolicyIngestionService {
-  private static readonly CHUNK_SIZE = 1800
-  private static readonly CHUNK_OVERLAP = 250
+  // Keep every indexed passage within the policy tool's 500-character excerpt.
+  private static readonly CHUNK_SIZE = 500
+  private static readonly CHUNK_OVERLAP = 60
 
   constructor(private readonly indexService = policyIndexService) {}
 
@@ -61,9 +62,9 @@ class PolicyIngestionService {
     while (start < text.length) {
       const hardEnd = Math.min(start + PolicyIngestionService.CHUNK_SIZE, text.length)
       const paragraphBreak = text.lastIndexOf('\n\n', hardEnd)
-      const sentenceBreak = text.lastIndexOf('. ', hardEnd)
+      const sentenceBreak = text.lastIndexOf('. ', hardEnd - 1)
       const candidateEnd =
-        paragraphBreak > start + PolicyIngestionService.CHUNK_SIZE * 0.5
+        hardEnd === text.length ? hardEnd : paragraphBreak > start + PolicyIngestionService.CHUNK_SIZE * 0.5
           ? paragraphBreak
           : sentenceBreak > start + PolicyIngestionService.CHUNK_SIZE * 0.5
             ? sentenceBreak + 1
@@ -87,7 +88,12 @@ class PolicyIngestionService {
   private buildPolicyChunks(document: PolicyDocument, text: string): PolicyChunkInput[] {
     const policyDocumentId = this.requireDocumentId(document)
 
-    return this.splitText(text).map((chunk, index) => ({
+    const passages = text.split(/\n(?= *\d{2} [^\n]{4,120}\n)/)
+    if (passages.length > 1 && passages[0].length < 120) {
+      passages[1] = `${passages[0]}\n${passages[1]}`
+      passages.shift()
+    }
+    return passages.flatMap(section => this.splitText(section.trim())).map((chunk, index) => ({
       policy_document_id: policyDocumentId,
       chunk_id: `${policyDocumentId}:${index}`,
       chunk_index: index,

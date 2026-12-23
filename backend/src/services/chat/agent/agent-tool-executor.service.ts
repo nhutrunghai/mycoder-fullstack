@@ -15,8 +15,8 @@ import agentResumeToolsService, { AgentResumeToolsService } from '~/services/cha
 import agentPolicyToolsService, { AgentPolicyToolsService } from '~/services/chat/agent/tools/policy-tools.service'
 
 const MAX_PLAN_STEPS = 4
-const DEFAULT_TOOL_TIMEOUT_MS = 10_000
-const DEFAULT_TOTAL_TIMEOUT_MS = 30_000
+const DEFAULT_TOOL_TIMEOUT_MS = 45_000
+const DEFAULT_TOTAL_TIMEOUT_MS = 90_000
 
 export type AgentToolExecutorErrorCode =
   | 'PLAN_NOT_EXECUTABLE'
@@ -173,11 +173,18 @@ export class AgentToolExecutorService {
   }
 
   private async dispatch(call: ValidatedAgentToolCall, context: AgentToolExecutionContext): Promise<ControlledToolResult> {
-    const trustedContext: AgentToolExecutionContext = { user_id: context.user_id }
+    const trustedContext: AgentToolExecutionContext = {
+      user_id: context.user_id,
+      jobExplanationLimit: context.jobExplanationLimit,
+      cvReviewLimit: context.cvReviewLimit
+    }
 
     switch (call.tool) {
       case 'search_jobs':
-        return this.jobTools.searchJobs(call.arguments as AgentToolArguments['search_jobs'], trustedContext)
+        return this.jobTools.searchJobs(call.arguments as AgentToolArguments['search_jobs'], {
+          ...trustedContext,
+          defaultSearchLimit: context.defaultSearchLimit
+        })
       case 'count_jobs':
         return this.jobTools.countJobs(call.arguments as AgentToolArguments['count_jobs'], trustedContext)
       case 'compare_jobs':

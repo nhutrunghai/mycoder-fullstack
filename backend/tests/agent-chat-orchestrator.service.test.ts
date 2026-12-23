@@ -73,6 +73,27 @@ const readyPlan = {
 describe('agent chat orchestrator service', () => {
   beforeEach(() => jest.clearAllMocks())
 
+  it('keeps the newest 20 user turns even with long messages and drops the 21st oldest', async () => {
+    const createPlan = jest.fn().mockRejectedValue(new Error('stop at planner input'))
+    const service = new AgentChatOrchestratorService({ planner: { createPlan } })
+    const preference = 'Tôi không làm ca đêm'
+    const history = [preference, ...Array(18).fill('x'.repeat(600)), 'newest']
+    for (const contents of [history, [...history, 'next']]) {
+      await expect(service.respond({
+        message: 'Tìm việc backend',
+        user_id: '507f1f77bcf86cd799439011',
+        config,
+        session: { turns: contents.map(content => ({ role: 'user', content })) } as never
+      })).rejects.toThrow('stop at planner input')
+    }
+    expect(createPlan.mock.calls[0][1].session_hint).toContain(preference)
+    expect(createPlan.mock.calls[0][1].session_hint.split('\n')).toHaveLength(20)
+    expect(createPlan.mock.calls[0][1].session_hint).toContain('x'.repeat(500))
+    expect(createPlan.mock.calls[0][1].session_hint).not.toContain('x'.repeat(501))
+    expect(createPlan.mock.calls[0][1].session_hint).toMatch(/user: newest$/)
+    expect(createPlan.mock.calls[1][1].session_hint).not.toContain(preference)
+  })
+
   it('runs planner, executor and synthesizer then returns legacy-compatible sources', async () => {
     const service = new AgentChatOrchestratorService({
       planner: { createPlan: jest.fn().mockResolvedValue(readyPlan) },
@@ -240,15 +261,16 @@ describe('agent chat orchestrator service', () => {
     })
 
     expect(first.pending_agent_request).toMatchObject({
+      created_at: expect.any(Date),
       tool: 'search_jobs',
       missing_fields: ['location'],
       arguments: expect.objectContaining({ query: 'Backend', job_type: 'remote' })
     })
-    expect(createPlan.mock.calls[1][1]).toMatchObject({
-      pending_agent_request: {
-        tool: 'search_jobs',
-        missing_fields: ['location']
-      }
+    expect(createPlan.mock.calls[1][1].pending_agent_request).toStrictEqual({
+      tool: 'search_jobs',
+      arguments: first.pending_agent_request?.arguments,
+      missing_fields: ['location'],
+      goal: first.pending_agent_request?.goal
     })
   })
 
@@ -302,6 +324,26 @@ describe('agent chat orchestrator service', () => {
     })
   })
 
+  it('blocks disabled general answers without executing tools or triggering fallback', async () => {
+    const executePlan = jest.fn()
+    const synthesize = jest.fn()
+    const service = new AgentChatOrchestratorService({
+      planner: { createPlan: jest.fn().mockResolvedValue({
+        status: 'ready', intent: 'general', answer_mode: 'model_knowledge', steps: []
+      }) },
+      executor: { executePlan },
+      synthesizer: { synthesize },
+      audit: { create: mockAudit }
+    })
+    await expect(service.respond({
+      message: 'What is sales?', session, user_id: '507f1f77bcf86cd799439011',
+      config: { ...config, allow_general_qa: false }
+    })).resolves.toMatchObject({ intent: 'general_chat', answer: expect.stringContaining('đang tắt'), sources: [] })
+    expect(executePlan).not.toHaveBeenCalled()
+    expect(synthesize).not.toHaveBeenCalled()
+    expect(mockAudit).toHaveBeenCalledTimes(1)
+  })
+
   it('maps model-knowledge general answers to general_chat', async () => {
     const plan = {
       status: 'ready',
@@ -333,7 +375,7 @@ describe('agent chat orchestrator service', () => {
         message: 'What is sales?',
         user_id: '507f1f77bcf86cd799439011',
         session,
-        config
+        config: { ...config, job_search_top_k: 7, cv_review_top_k: 15, job_explanation_top_k: 3 }
       })
     ).resolves.toMatchObject({
       intent: 'general_chat',
@@ -341,6 +383,9 @@ describe('agent chat orchestrator service', () => {
       sources: []
     })
     expect(executePlan).toHaveBeenCalledTimes(1)
+    expect(executePlan).toHaveBeenCalledWith(plan, expect.objectContaining({
+      defaultSearchLimit: 7, cvReviewLimit: 15, jobExplanationLimit: 3
+    }))
   })
 
   it('propagates planner errors so the chat service can use legacy fallback', async () => {

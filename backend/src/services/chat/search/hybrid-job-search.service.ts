@@ -1,8 +1,7 @@
 import {
-  SEARCH_LEXICAL_MIN_THRESHOLD,
+  LEXICAL_WEIGHT,
+  SEMANTIC_WEIGHT,
   SEARCH_SCORE_THRESHOLD,
-  SEARCH_SEMANTIC_RESCUE_LIMIT,
-  SEARCH_SEMANTIC_RESCUE_THRESHOLD,
   SearchCandidate,
   SearchHit
 } from './job-search.type'
@@ -43,40 +42,18 @@ class HybridJobSearchService {
     for (const item of candidates) {
       item.lexical_score = lexicalMax > 0 ? item.lexical_score / lexicalMax : 0
       item.semantic_score = semanticMax > 0 ? item.semantic_score / semanticMax : 0
-      item.final_score = semanticMax > 0 ? 0.2 * item.lexical_score + 0.8 * item.semantic_score : item.lexical_score
+      item.final_score = semanticMax > 0
+        ? LEXICAL_WEIGHT * item.lexical_score + SEMANTIC_WEIGHT * item.semantic_score
+        : item.lexical_score
     }
 
     return candidates
   }
 
   applySearchThresholdAndSort(candidates: SearchCandidate[]) {
-    const sorted = candidates
+    return candidates
       .filter((item) => item.final_score >= SEARCH_SCORE_THRESHOLD)
-      .sort((a, b) => b.final_score - a.final_score)
-
-    const hybridQualified = sorted.filter((item) => item.lexical_score >= SEARCH_LEXICAL_MIN_THRESHOLD)
-
-    const semanticRescue = sorted
-      .filter(
-        (item) =>
-          item.lexical_score < SEARCH_LEXICAL_MIN_THRESHOLD &&
-          item.semantic_score >= SEARCH_SEMANTIC_RESCUE_THRESHOLD
-      )
-      .slice(0, SEARCH_SEMANTIC_RESCUE_LIMIT)
-
-    const merged = [...hybridQualified]
-    for (const item of semanticRescue) {
-      if (!merged.some((existing) => existing.job_id === item.job_id)) {
-        merged.push(item)
-      }
-    }
-
-    merged.sort((a, b) => b.final_score - a.final_score)
-
-    return {
-      items: merged,
-      semanticRescueCount: semanticRescue.length
-    }
+      .sort((a, b) => b.final_score - a.final_score || a.job_id.localeCompare(b.job_id))
   }
 }
 

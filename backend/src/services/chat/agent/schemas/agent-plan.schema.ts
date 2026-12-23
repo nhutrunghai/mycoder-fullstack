@@ -22,17 +22,22 @@ const plannerArgumentProperties = {
   location: { type: ['string', 'null'] },
   job_type: { type: ['string', 'null'] },
   level: { type: ['string', 'null'] },
+  exclude_level: { type: ['string', 'null'], description: 'Explicitly excluded seniority for job search/count; never use for an inclusive level request.' },
+  level_evidence: { type: ['string', 'null'], description: 'Exact original phrase from the latest user message requesting a seniority change; null for simple count or pagination.' },
   category_id: { type: ['string', 'null'] },
-  limit: { type: ['integer', 'null'], minimum: 1, maximum: 20 },
-  job_ids: {
-    type: ['array', 'null'],
-    items: { type: 'string' },
-    minItems: 1,
-    maxItems: 10
+  limit: {
+    type: ['integer', 'null'],
+    minimum: 1,
+    maximum: 20,
+    description: 'For search_jobs, extract the number of listings requested, including recommendations (N job, N việc, top N). Use null for a new search with no explicit list size. Retain page size on continuation.'
   },
-  job_id: { type: ['string', 'null'] },
+  job_positions: {
+    type: ['array', 'null'],
+    items: { type: 'integer', minimum: 1, maximum: 20 },
+    minItems: 1,
+    maxItems: 20
+  },
   company_id: { type: ['string', 'null'] },
-  resume_id: { type: ['string', 'null'] },
   page: { type: ['integer', 'null'], minimum: 1, maximum: 1000 },
   salary: {
     type: ['object', 'null'],
@@ -151,7 +156,7 @@ export const agentPlanSchema = z
           message: 'Clarification plans require a question.'
         })
       }
-      if (!plan.pending_request) {
+      if (!plan.pending_request && plan.intent === 'job_search') {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['pending_request'], message: 'Clarification plans require a pending request.' })
       }
     }

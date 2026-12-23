@@ -1,7 +1,8 @@
 import ElasticsearchConfig from '~/configs/elasticsearch.config.js'
 import env from '~/configs/env.config.js'
 import { POLICY_EMBEDDING_DIMS } from '~/configs/search.config.js'
-import { OPENAI_EMBEDDING_MODEL_NAME, generateOpenAiEmbedding } from '~/services/chat/ai/embedding.service.js'
+import { OPENAI_EMBEDDING_MODEL_NAME } from '~/services/chat/ai/embedding.service.js'
+import { generatePolicyEmbedding } from '~/services/chat/ai/policy-embedding.service.js'
 
 export type PolicyChunkInput = {
   policy_document_id: string
@@ -22,7 +23,7 @@ type ElasticsearchClientProvider = () => ReturnType<typeof ElasticsearchConfig.g
 class PolicyIndexService {
   constructor(
     private readonly clientProvider: ElasticsearchClientProvider = () => ElasticsearchConfig.getInstance(),
-    private readonly embeddingGenerator: PolicyEmbeddingGenerator = generateOpenAiEmbedding
+    private readonly embeddingGenerator: PolicyEmbeddingGenerator = generatePolicyEmbedding
   ) {}
 
   async deletePolicyChunks(policyDocumentId: string) {

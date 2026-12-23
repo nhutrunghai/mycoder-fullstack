@@ -36,6 +36,16 @@ describe('agent job tools service', () => {
     jest.clearAllMocks()
   })
 
+  it('limits details before fetching and keeps comparisons meaningful', async () => {
+    const job_ids = Array.from({ length: 20 }, () => new ObjectId().toString())
+    const fetchDetail = mockedJobsService.getPublicJobDetail.mockResolvedValue(null)
+    await service.getJobDetails({ job_ids }, { ...context, jobExplanationLimit: 15 })
+    expect(fetchDetail.mock.calls.map(([id]) => id)).toEqual(job_ids.slice(0, 15))
+    fetchDetail.mockClear()
+    await service.compareJobs({ job_ids }, { ...context, jobExplanationLimit: 1 })
+    expect(fetchDetail).toHaveBeenCalledTimes(20)
+  })
+
   it('maps search_jobs arguments to the hybrid public search and exposes only safe summaries', async () => {
     mockedJobsService.searchPublicJobsForChat.mockResolvedValue({
       items: [
@@ -105,13 +115,13 @@ describe('agent job tools service', () => {
     expect(JSON.stringify(result)).not.toContain('private to summary')
   })
 
-  it('defaults search_jobs limit to 10', async () => {
+  it.each([[undefined, 7], [3, 3], [20, 20]])('applies requested limit %s with admin default 7, resulting in %s', async (limit, expected) => {
     mockedJobsService.searchPublicJobsForChat.mockResolvedValue({
       items: [],
       pagination: { page: 1, limit: 10, total: 0, total_pages: 0 }
     })
 
-    await service.searchJobs({ query: 'Frontend' }, context)
+    await service.searchJobs({ query: 'Frontend', limit }, { ...context, defaultSearchLimit: 7 })
 
     expect(mockedJobsService.searchPublicJobsForChat).toHaveBeenCalledWith({
       q: 'Frontend',
@@ -120,7 +130,7 @@ describe('agent job tools service', () => {
       level: undefined,
       category_id: undefined,
       page: 1,
-      limit: 10
+      limit: expected
     })
   })
 
@@ -153,8 +163,10 @@ describe('agent job tools service', () => {
     })
   })
 
-  it('uses the database-wide public count path rather than the search page total', async () => {
-    mockedJobsService.countPublicJobs.mockResolvedValue(37)
+  it('counts the same verified results used by chat pagination', async () => {
+    mockedJobsService.searchPublicJobsForChat.mockResolvedValueOnce({
+      items: [], pagination: { page: 1, limit: 1, total: 37, total_pages: 37 }
+    })
 
     const result = await service.countJobs(
       {
@@ -167,7 +179,8 @@ describe('agent job tools service', () => {
       context
     )
 
-    expect(mockedJobsService.countPublicJobs).toHaveBeenCalledWith({
+    expect(mockedJobsService.countPublicJobs).not.toHaveBeenCalled()
+    expect(mockedJobsService.searchPublicJobsForChat).toHaveBeenCalledWith({
       q: 'DevOps',
       location: 'Da Nang',
       job_type: JobType.REMOTE,

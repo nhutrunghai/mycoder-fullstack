@@ -34,7 +34,8 @@ export const rotateAdminRagChatSecretsValidator = z.object({
 export const testAdminRagChatConnectionValidator = z.object({
   body: z
     .object({
-      provider: z.enum(['gemini', 'openai']).optional()
+      provider: z.enum(['gemini', 'openai']).optional(),
+      model: z.string().trim().min(1).max(100).regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$/).optional()
     })
     .default({})
 })

@@ -345,12 +345,18 @@ class PublicJobSearchService {
   async searchForChat(params: SearchPublicJobsParams) {
     const normalized = this.normalizeSearchParams(params)
     const startedAt = performance.now()
+    if (!normalized.q) {
+      const result = await this.searchByMongoFilters({ ...normalized, search_in: 'both', sort_by: 'published_at' })
+      logger.debug({ mode: 'filter_only', ...result.pagination }, 'Chat job search completed')
+      return result
+    }
 
     const lexicalStartedAt = performance.now()
     const lexicalPromise = lexicalJobSearchService
       .search(normalized)
       .then((hits) => ({
         hits,
+        failed: false,
         elapsedMs: performance.now() - lexicalStartedAt
       }))
       .catch((error) => {
@@ -361,21 +367,13 @@ class PublicJobSearchService {
 
         return {
           hits: [],
+          failed: true,
           elapsedMs: performance.now() - lexicalStartedAt
         }
       })
 
-    const requiresLexicalMatch = this.isShortRoleKeywordQuery(normalized.q)
     const semanticStartedAt = performance.now()
-    const semanticPromise = requiresLexicalMatch
-      ? Promise.resolve({
-          hits: [],
-          embeddingElapsedMs: 0,
-          semanticSearchElapsedMs: 0,
-          totalElapsedMs: 0,
-          fallback: false
-        })
-      : semanticJobSearchService
+    const semanticPromise = semanticJobSearchService
           .search(normalized)
           .then((result) => ({
             ...result,
@@ -397,45 +395,28 @@ class PublicJobSearchService {
             }
           })
 
-    const [{ hits: lexicalHits, elapsedMs: lexicalElapsedMs }, semanticResult] = await Promise.all([
+    const [{ hits: lexicalHits, elapsedMs: lexicalElapsedMs, failed: lexicalFailed }, semanticResult] = await Promise.all([
       lexicalPromise,
       semanticPromise
     ])
+    if (lexicalFailed && semanticResult.fallback) throw new Error('Job search services unavailable')
 
     const mergeStartedAt = performance.now()
-    const candidates = requiresLexicalMatch
-      ? lexicalHits
-          .map((hit) => ({
-            job_id: hit.job_id,
-            lexical_score: hit.score,
-            semantic_score: 0,
-            final_score: hit.score
-          }))
-          .sort((left, right) => right.lexical_score - left.lexical_score)
-      : hybridJobSearchService.mergeSearchCandidates(lexicalHits, semanticResult.hits)
-    const rankingResult = requiresLexicalMatch
-      ? {
-          items: candidates,
-          semanticRescueCount: 0
-        }
-      : normalized.q
-      ? hybridJobSearchService.applySearchThresholdAndSort(candidates)
-      : {
-          // A filter-only search has no relevance score; keep all lexical matches.
-          items: candidates,
-          semanticRescueCount: 0
-        }
-    const ranked = rankingResult.items
+    const candidates = hybridJobSearchService.mergeSearchCandidates(lexicalHits, semanticResult.hits)
+    // A degraded search has only one ranking signal, not a hybrid score.
+    const ranked = lexicalFailed || semanticResult.fallback
+      ? candidates
+      : hybridJobSearchService.applySearchThresholdAndSort(candidates)
     const mergeElapsedMs = performance.now() - mergeStartedAt
 
     const hydrateStartedAt = performance.now()
     const candidateJobs = await this.hydratePublicJobsFromMongo(
       ranked.map((item) => item.job_id),
-      normalized
+      { ...normalized, q: undefined }
     )
     const validJobIds = new Set(candidateJobs.map((job) => String(job._id)))
     const validCandidates = ranked.filter((item) => validJobIds.has(item.job_id))
-    const total = requiresLexicalMatch ? await this.countPublicJobs(normalized) : validCandidates.length
+    const total = validCandidates.length
     const start = (normalized.page - 1) * normalized.limit
     const pagedCandidates = validCandidates.slice(start, start + normalized.limit)
     const jobs = this.attachAndPreserveOrder(pagedCandidates, candidateJobs)
@@ -445,7 +426,9 @@ class PublicJobSearchService {
 
     logger.debug(
       {
-        mode: 'hybrid',
+        mode: lexicalFailed ? 'semantic_only' : semanticResult.fallback ? 'lexical_only' : 'hybrid',
+        lexical_hits: lexicalHits.length,
+        semantic_hits: semanticResult.hits.length,
         query_length: (normalized.q ?? '').length,
         page: normalized.page,
         limit: normalized.limit,
@@ -457,8 +440,8 @@ class PublicJobSearchService {
         merge_rank_ms: Number(mergeElapsedMs.toFixed(2)),
         hydrate_ms: Number(hydrateElapsedMs.toFixed(2)),
         total_candidates: candidates.length,
-        total_ranked: total,
-        semantic_rescue_count: rankingResult.semanticRescueCount,
+        total_ranked: ranked.length,
+        total_verified: total,
         top_scores: scorePreview,
         total_ms: Number(totalElapsedMs.toFixed(2))
       },
@@ -498,14 +481,6 @@ class PublicJobSearchService {
       .replace(/\u0111/g, 'd')
       .replace(/\u0110/g, 'D')
       .replace(/\s+/g, ' ')
-  }
-
-  private isShortRoleKeywordQuery(query?: string) {
-    if (!query) {
-      return false
-    }
-
-    return query.trim().split(/\s+/).filter(Boolean).length <= 2
   }
 
   async countPublicJobs(params: SearchPublicJobsParams): Promise<number> {
@@ -584,6 +559,7 @@ class PublicJobSearchService {
     }
     if (params.job_type) match.job_type = params.job_type
     if (params.level) match.level = params.level
+    if (params.exclude_level) match.level = { ...(params.level ? { $eq: params.level } : {}), $ne: params.exclude_level }
     if (params.category_id) match.category_ids = new ObjectId(params.category_id)
     if (params.posted_within_days) {
       match.published_at = {

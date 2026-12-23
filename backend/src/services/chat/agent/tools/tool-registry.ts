@@ -48,7 +48,7 @@ export const agentToolDefinitions = [
   {
     name: 'get_selected_resume',
     access: 'read',
-    description: 'Chỉ đọc dữ liệu hệ thống để xem CV đã chọn.',
+    description: 'Chỉ xem tên file CV, mặc định hay không và trạng thái xử lý. Không đọc nội dung.',
     max_calls_per_plan: 1
   },
   {
