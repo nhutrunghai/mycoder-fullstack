@@ -1,0 +1,63 @@
+<mxfile host="app.diagrams.net" modified="2026-12-24T00:00:00.000Z" agent="Codex" version="24.7.17">
+  <diagram id="agentic-rag" name="Agentic RAG hiện tại">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1800" pageHeight="1300" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title" value="MYCODER - Kiến trúc Agentic RAG hiện tại" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=22;fontStyle=1;fontColor=#17324D" vertex="1" parent="1">
+          <mxGeometry x="520" y="30" width="760" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="user" value="Người dùng&lt;br&gt;Câu hỏi + ngữ cảnh hội thoại" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E8F1FF;strokeColor=#4A90E2;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="690" y="110" width="340" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="api" value="Chat API / Orchestrator&lt;br&gt;Quản lý session và search context" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EAF7F1;strokeColor=#37A66B;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="660" y="230" width="400" height="75" as="geometry"/>
+        </mxCell>
+        <mxCell id="planner" value="Agent Planner&lt;br&gt;LLM phân tích ý định, tham số và lập kế hoạch tool calls" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF4D6;strokeColor=#D99A00;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="610" y="355" width="500" height="85" as="geometry"/>
+        </mxCell>
+        <mxCell id="recovery" value="Basic Recovery / Context Guard&lt;br&gt;Bổ sung các trường hợp cơ bản và giữ job context" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF0F0;strokeColor=#D9534F;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="1180" y="350" width="390" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="executor" value="Agent Tool Executor&lt;br&gt;Thực thi từng tool, kiểm tra trạng thái và thu thập evidence" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F7EAFE;strokeColor=#9B59B6;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="610" y="500" width="500" height="85" as="geometry"/>
+        </mxCell>
+        <mxCell id="tools" value="Bộ công cụ của Agent&lt;br&gt;search_jobs | count_jobs | get_job_detail | get_job_details&lt;br&gt;compare_jobs | search_resume_chunks | get_selected_resume&lt;br&gt;match_resume_to_jobs | search_policy_documents | model_knowledge" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E8F1FF;strokeColor=#4A90E2;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="500" y="650" width="720" height="120" as="geometry"/>
+        </mxCell>
+        <mxCell id="search" value="Job Search&lt;br&gt;Lexical Search + Semantic Search&lt;br&gt;Hybrid ranking / threshold" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EAF7F1;strokeColor=#238B57;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="120" y="850" width="330" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="resume" value="CV Retrieval / Matching&lt;br&gt;Resume chunks + job matching" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EAF7F1;strokeColor=#238B57;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="500" y="850" width="330" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="policy" value="Policy Retrieval&lt;br&gt;Tài liệu chính sách + embedding index" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EAF7F1;strokeColor=#238B57;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="880" y="850" width="330" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="general" value="Model Knowledge&lt;br&gt;Câu hỏi chung không cần truy xuất" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF4D6;strokeColor=#D99A00;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="1260" y="850" width="330" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="data" value="Nguồn dữ liệu&lt;br&gt;Elasticsearch: job index / lexical search&lt;br&gt;Vector index: semantic retrieval&lt;br&gt;MongoDB: job, company, CV, policy metadata" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F2F2F2;strokeColor=#737373;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="500" y="1010" width="720" height="105" as="geometry"/>
+        </mxCell>
+        <mxCell id="synth" value="Answer Synthesizer&lt;br&gt;Gộp evidence, kiểm soát nguồn và sinh câu trả lời tự nhiên&lt;br&gt;Trả về answer + sources/job cards" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E8F1FF;strokeColor=#4A90E2;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="610" y="1160" width="500" height="95" as="geometry"/>
+        </mxCell>
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="user" target="api"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="api" target="planner"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e3" value="kế hoạch tool calls" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="planner" target="executor"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e4" value="bổ sung trường hợp cơ bản" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;endArrow=block;strokeColor=#D9534F;" edge="1" parent="1" source="recovery" target="planner"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="executor" target="tools"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="tools" target="search"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="tools" target="resume"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e8" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="tools" target="policy"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e9" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="tools" target="general"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e10" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="search" target="data"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e11" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="resume" target="data"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="policy" target="data"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e13" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="data" target="synth"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e14" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="general" target="synth"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

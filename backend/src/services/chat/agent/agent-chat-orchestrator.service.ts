@@ -104,7 +104,29 @@ function buildSessionHint(session: ChatSessionDocument) {
 function getActiveSearchContext(session: ChatSessionDocument) {
   const activeContext = searchContextService.list(session.search_contexts, 'active')[0]
   if (!activeContext) {
-    return undefined
+    const recentJobSources = [...session.turns]
+      .reverse()
+      .flatMap((turn) => turn.role === 'assistant' ? turn.sources || [] : [])
+      .filter((source): source is Extract<ChatSource, { type: 'job' }> => source.type === 'job')
+    const fallbackJobIds = searchContextService.normalizeJobIds(
+      recentJobSources.length
+        ? recentJobSources.map((source) => source.job_id)
+        : session.last_retrieved_job_ids || []
+    )
+    if (!fallbackJobIds.length) return undefined
+    return {
+      context_id: randomUUID(),
+      label: 'Danh sach viec gan nhat',
+      query: '',
+      filters: {},
+      job_ids: fallbackJobIds,
+      titles: fallbackJobIds.map(() => ''),
+      last_positions: [1],
+      page: 1,
+      limit: fallbackJobIds.length,
+      total: fallbackJobIds.length,
+      total_pages: 1
+    }
   }
   const titles = new Map<string, string>()
   let lastPositions: number[] = []
@@ -141,6 +163,173 @@ function notExecutable(plan: AgentPlan): AgentToolExecutorResult {
     plan_status: plan.status,
     steps: []
   }
+}
+
+function basicPlan(
+  intent: AgentPlan['intent'],
+  goal: string,
+  step: AgentPlan['steps'][number] | null,
+  answerMode: AgentPlan['answer_mode'] = 'tool_grounded'
+): AgentPlan {
+  return {
+    status: 'ready',
+    answer_mode: answerMode,
+    intent,
+    confidence: 0.75,
+    use_active_search_context: Boolean(step),
+    needs_clarification: false,
+    goal,
+    clarification_question: null,
+    steps: step ? [step] : [],
+    pending_request: null
+  }
+}
+
+function basicStep(tool: AgentPlan['steps'][number]['tool'], arguments_: Record<string, unknown>) {
+  return {
+    step_id: 'basic-recovery',
+    tool,
+    arguments: arguments_
+  } as AgentPlan['steps'][number]
+}
+
+function normalizedMessage(message: string) {
+  return message
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\u0111/g, 'd')
+}
+
+function requestedNumber(message: string) {
+  const match = normalizedMessage(message).match(/\b(\d{1,2})\b/)
+  return match ? Math.min(Math.max(Number(match[1]), 1), 20) : undefined
+}
+
+function basicRecoveryPlan(
+  message: string,
+  active: ReturnType<typeof getActiveSearchContext>,
+  selectedResumeId: string | undefined,
+  config: RagChatRuntimeConfig,
+  original: AgentPlan
+): AgentPlan {
+  const text = normalizedMessage(message)
+  const hasPolicyQuestion = /(chinh sach|quy dinh|toi da|rut don|ung tuyen lai|bo luu|xoa cv|doi cv mac dinh|hoan tien)/.test(text)
+  const hasResumeQuestion = /\b(cv|resume|ho so)\b/.test(text)
+  const isGreeting = /^(xin chao|xin ch|chao|hello|hi|hey)\b/.test(text)
+  const isGeneralQuestion =
+    isGreeting ||
+    /^(rest\s*api|api\b|jwt\b|docker\b)/.test(text) ||
+    /rest\s*api/.test(message.toLowerCase())
+
+  if (hasPolicyQuestion && config.allow_policy_qa !== false) {
+    return basicPlan(
+      'policy',
+      'Tra loi cau hoi chinh sach',
+      basicStep('search_policy_documents', { query: message.trim(), limit: 5 })
+    )
+  }
+
+  if (hasResumeQuestion && config.allow_cv_review !== false) {
+    if (/(ten|name|file|mac dinh)/.test(text)) {
+      return basicPlan(
+        'resume',
+        'Xem thong tin CV mac dinh',
+        basicStep('get_selected_resume', selectedResumeId ? { resume_id: selectedResumeId } : {})
+      )
+    }
+    const hasJobTerm = /(viec|job|cong viec|vi tri)/.test(text)
+    const mentionsResumeMatch = hasJobTerm && (
+      /(tim|goi y|de xuat|danh sach|lay ra|cho toi).*(cv|resume|ho so)/.test(text) ||
+      /(cv|resume|ho so).*(tim|goi y|de xuat|phu hop|viec|job)/.test(text) ||
+      /(viec|job|cong viec|vi tri).*(phu hop|theo|dua tren).*(cv|resume|ho so)/.test(text)
+    )
+    const wantsJobs = mentionsResumeMatch || (
+      hasJobTerm &&
+      /(phu hop|goi y|de xuat|danh sach|lay ra)/.test(text) &&
+      /(cv|resume|ho so)/.test(text)
+    )
+    if (wantsJobs && config.allow_job_qa !== false) {
+      return basicPlan(
+        'resume',
+        'Tim viec phu hop voi CV da chon',
+        basicStep('match_resume_to_jobs', { ...(selectedResumeId ? { resume_id: selectedResumeId } : {}), limit: requestedNumber(message) || 3 })
+      )
+    }
+    return basicPlan(
+      'resume',
+      'Tra loi dua tren noi dung CV da chon',
+      basicStep('search_resume_chunks', { ...(selectedResumeId ? { resume_id: selectedResumeId } : {}), query: message.trim(), limit: 6 })
+    )
+  }
+
+  if (isGeneralQuestion && config.allow_general_qa !== false) {
+    return basicPlan('general', 'Tra loi kien thuc chung', null, 'model_knowledge')
+  }
+
+  if (!active || config.allow_job_qa === false) {
+    return original
+  }
+
+  const positions = active.last_positions?.length ? active.last_positions : [1]
+  const explicitPositions = [...text.matchAll(/(?:tin|viec|job)\s*(?:thu\s*)?(\d{1,2})/g)]
+    .map((match) => Number(match[1]))
+    .filter((position) => position >= 1 && position <= active.job_ids.length)
+  const firstPosition = /(?:viec|tin|job)\s+dau(?:\s+tien)?\b/.test(text) ? [1] : []
+  const selectedPositions = explicitPositions.length
+    ? [...new Set(explicitPositions)]
+    : firstPosition.length
+      ? firstPosition
+      : positions
+
+  if (/^(xem tiep|trang tiep theo|tiep tuc)\b/.test(text) && !/(viec dau|tin dau|job dau)/.test(text)) {
+    return basicPlan(
+      'job_search',
+      'Xem trang tiep theo cua ket qua hien tai',
+      basicStep('search_jobs', {
+        ...(active.query ? { query: active.query } : {}),
+        ...active.filters,
+        page: active.page + 1,
+        limit: active.limit
+      })
+    )
+  }
+
+  if (/(co bao nhieu|tong cong bao nhieu|bao nhieu viec)/.test(text)) {
+    return basicPlan(
+      'job_search',
+      'Dem ket qua cua tim kiem hien tai',
+      basicStep('count_jobs', {
+        ...(active.query ? { query: active.query } : {}),
+        ...active.filters
+      })
+    )
+  }
+
+  if (/so sanh|luong.*cao hon|cao nhat|phu hop hon/.test(text) && selectedPositions.length >= 2) {
+    return basicPlan(
+      'job_comparison',
+      'So sanh cac tin dang duoc tham chieu',
+      basicStep('compare_jobs', { job_ids: selectedPositions.map((position) => active.job_ids[position - 1]) })
+    )
+  }
+
+  const asksDetail = /(luong|cong ty nao|thong tin cong ty|chi tiet|ky nang|yeu cau|mo ta|viec dau tien|tin dau)/.test(text)
+  if (asksDetail && selectedPositions.length) {
+    const many = /chi tiet (ca|tat ca)|thong tin.*(ca|tat ca)/.test(text)
+    return basicPlan(
+      'job_details',
+      'Xem thong tin tin tuyen dung dang tham chieu',
+      basicStep(
+        many ? 'get_job_details' : 'get_job_detail',
+        many
+          ? { job_ids: selectedPositions.map((position) => active.job_ids[position - 1]) }
+          : { job_id: active.job_ids[selectedPositions[0] - 1] }
+      )
+    )
+  }
+
+  return original
 }
 
 function toSearchContexts(plan: AgentPlan, execution: AgentToolExecutorResult, session: ChatSessionDocument): SearchContext[] | undefined {
@@ -206,7 +395,7 @@ export class AgentChatOrchestratorService {
     const pending = input.session.pending_agent_request
     const sessionHint = buildSessionHint(input.session)
     const active = getActiveSearchContext(input.session)
-    const plan = await this.planner.createPlan(
+    let plan = await this.planner.createPlan(
       input.message,
       {
         session_hint: sessionHint,
@@ -223,6 +412,7 @@ export class AgentChatOrchestratorService {
       },
       input.config
     )
+    // Temporarily bypass basicRecoveryPlan during Agentic RAG evaluation.
     const generalDisabled = input.config.allow_general_qa === false && plan.status === 'ready' &&
       (plan.intent === 'general' || plan.answer_mode === 'model_knowledge')
     const clarification = this.clarification.resolve(plan)

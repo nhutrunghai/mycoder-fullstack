@@ -98,6 +98,7 @@ function buildEvidence(steps: AgentAnswerPromptStep[], activeIds: string[], plan
     }
     if (tool === 'get_job_detail') return { ...step, data: job(data) }
     if (Array.isArray(data.items)) return { ...step, data: { ...data, items: data.items.map(job) } }
+    if (Array.isArray(data.jobs)) return { ...step, data: { ...data, jobs: data.jobs.map(job) } }
     return step
   })
   return { evidence, facts, summary: summaries.join('\n'), details: details.join('\n') }
