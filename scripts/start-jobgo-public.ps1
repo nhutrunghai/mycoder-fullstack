@@ -19,11 +19,21 @@ function Read-PublicConfig {
         Set-Content -Path $configPath -Value "JOBGO_DOMAIN=$configuredDomain" -Encoding utf8
     }
 
-    $line = Get-Content $configPath | Where-Object { $_ -match '^\s*JOBGO_DOMAIN\s*=' } | Select-Object -First 1
+    $lines = Get-Content $configPath
+    $line = $lines | Where-Object { $_ -match '^\s*JOBGO_DOMAIN\s*=' } | Select-Object -First 1
     if (-not $line) {
         throw "Khong tim thay JOBGO_DOMAIN trong $configPath."
     }
-    return ($line -replace '^\s*JOBGO_DOMAIN\s*=\s*', '').Trim().Trim('"', "'")
+
+    $tokenLine = $lines | Where-Object { $_ -match '^\s*CLOUDFLARE_TUNNEL_TOKEN\s*=' } | Select-Object -First 1
+    if (-not $tokenLine) {
+        throw "Khong tim thay CLOUDFLARE_TUNNEL_TOKEN trong $configPath. Hay dan tunnel token vao file local nay."
+    }
+
+    return @{
+        Domain = ($line -replace '^\s*JOBGO_DOMAIN\s*=\s*', '').Trim().Trim('"', "'")
+        TunnelToken = ($tokenLine -replace '^\s*CLOUDFLARE_TUNNEL_TOKEN\s*=\s*', '').Trim().Trim('"', "'")
+    }
 }
 
 function Normalize-Domain([string]$value) {
@@ -65,12 +75,6 @@ function Test-Http([string]$url) {
     }
 }
 
-function Test-PublicProxy {
-    $status = & curl.exe --silent --output NUL --write-out '%{http_code}' --max-time 8 `
-        --header "Host: $script:publicDomain" http://127.0.0.1/
-    return $status -match '^[23][0-9][0-9]$'
-}
-
 function Start-Backend {
     if (Test-Http 'http://127.0.0.1:4000/api/v1/health') {
         Write-Host 'Backend dang chay tren cong 4000.'
@@ -108,21 +112,19 @@ function Start-Backend {
     throw "Backend chua san sang sau 90 giay. Xem log: $stdout va $stderr"
 }
 
-function Configure-Firewall {
-    $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
-        [Security.Principal.WindowsBuiltInRole]::Administrator
-    )
-    if (-not $isAdmin) {
-        Write-Host 'Khong co quyen Administrator, bo qua firewall rule. Can mo cong TCP 80/443 thu cong neu Windows Firewall chan.' -ForegroundColor Yellow
-        return
+function Test-Caddy {
+    & docker compose exec -T caddy wget --spider -q http://127.0.0.1/
+    return $LASTEXITCODE -eq 0
+}
+
+function Test-TunnelContainer {
+    $containerId = (& docker compose ps -q cloudflared).Trim()
+    if ([string]::IsNullOrWhiteSpace($containerId)) {
+        return $false
     }
 
-    foreach ($port in @(80, 443)) {
-        $name = "JobGo Public TCP $port"
-        if (-not (Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue)) {
-            New-NetFirewallRule -DisplayName $name -Direction Inbound -Action Allow -Protocol TCP -LocalPort $port | Out-Null
-        }
-    }
+    $status = (& docker inspect --format '{{.State.Status}}' $containerId).Trim()
+    return $status -eq 'running'
 }
 
 try {
@@ -134,8 +136,18 @@ try {
 
     Set-Location $root
     New-Item -ItemType Directory -Force -Path $logs | Out-Null
-    $script:publicDomain = Normalize-Domain $(if ($Domain) { $Domain } else { Read-PublicConfig })
+    $config = if ($Domain) {
+        $existing = Read-PublicConfig
+        @{
+            Domain = $Domain
+            TunnelToken = $existing.TunnelToken
+        }
+    } else {
+        Read-PublicConfig
+    }
+    $script:publicDomain = Normalize-Domain $config.Domain
     $env:JOBGO_DOMAIN = $script:publicDomain
+    $env:CLOUDFLARE_TUNNEL_TOKEN = $config.TunnelToken
 
     Write-Host "Domain: https://$script:publicDomain"
     Write-Host 'Dang build backend production...'
@@ -154,19 +166,21 @@ try {
     }
 
     Start-Backend
-    Configure-Firewall
-    docker compose up -d caddy
+    docker compose up -d --wait caddy cloudflared
     if ($LASTEXITCODE -ne 0) {
-        throw 'Khong khoi dong duoc Caddy reverse proxy.'
+        throw 'Khong khoi dong duoc Caddy va Cloudflare Tunnel.'
     }
 
     Start-Sleep -Seconds 3
-    if (-not (Test-PublicProxy)) {
-        throw 'Caddy chua phan hoi. Kiem tra docker compose logs caddy.'
+    if (-not (Test-Caddy)) {
+        throw 'Caddy chua phan hoi trong container. Kiem tra docker compose logs caddy.'
+    }
+    if (-not (Test-TunnelContainer)) {
+        throw 'Cloudflare Tunnel chua chay. Kiem tra docker compose logs cloudflared.'
     }
 
     Write-Host "JobGo dang public tai https://$script:publicDomain" -ForegroundColor Green
-    Write-Host 'Chi chay khi ban bam script nay. DNS domain phai tro ve public IP va router phai forward TCP 80/443 vao may nay.'
+    Write-Host 'Chi chay khi ban bam script nay. Cloudflare Tunnel khong can mo port router.'
     if (-not $NoBrowser) {
         Start-Process "https://$script:publicDomain"
     }

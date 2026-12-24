@@ -1,9 +1,6 @@
 services:
   caddy:
     image: caddy:2-alpine
-    ports:
-      - "80:80"
-      - "443:443"
     environment:
       JOBGO_DOMAIN: ${JOBGO_DOMAIN:-localhost}
     volumes:
@@ -13,6 +10,23 @@ services:
       - caddy_config:/config
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command:
+      - tunnel
+      - --no-autoupdate
+      - run
+      - --token
+      - ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      caddy:
+        condition: service_healthy
 
   gorse:
     image: zhenghaoz/gorse-in-one:latest
